@@ -12,7 +12,7 @@ from lxml import html as lxml_html
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
-from util import parse_option, echo
+from util import parse_option, run_id, echo
 from logger import Logger
 
 from llm_adapter import OpenAIAdapter
@@ -279,9 +279,8 @@ def run_evaluation(
 
     echo(f"...'{identifier}' done ({round(time.time() - t0)}s).", always=True)
 
-    date_id = "-".join(re.split(r"[^\d]+", datetime.now().isoformat())[:-3])
     out_name = identifier if identifier.lower().endswith(".json") else f"{identifier}.json"
-    results_dir = _HERE / "results" / date_id
+    results_dir = _HERE / "results" / run_id()
 
     results_dir.mkdir(parents=True, exist_ok=True)
     (results_dir / out_name).write_text(json.dumps({

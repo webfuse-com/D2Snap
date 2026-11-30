@@ -15,7 +15,6 @@ SUMMARY_FILENAME = "_summary.json"
 def _mean(value: float, divisor: float) -> float:
     return value / divisor if divisor else 0.0
 
-
 def _pearson(xs, ys):
     n = len(xs)
     mx, my = sum(xs) / n, sum(ys) / n
@@ -24,7 +23,6 @@ def _pearson(xs, ys):
     vy = sum((b - my) ** 2 for b in ys)
 
     return cov / math.sqrt(vx * vy) if vx > 0 and vy > 0 else 0.0
-
 
 def _regression_stats(points):
     n = len(points)

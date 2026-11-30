@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "eval_shared"))
 
 from dotenv import load_dotenv
 
-from util import parse_option, echo
+from util import parse_option, run_id, echo
 
 
 _HERE = Path(__file__).parent
@@ -106,12 +106,12 @@ def _process_record(args):
 
         if len(points) >= 2:
             n = len(points)
-            sum_x  = sum(x for x, _ in points)
-            sum_y  = sum(y for _, y in points)
+            sum_x = sum(x for x, _ in points)
+            sum_y = sum(y for _, y in points)
             sum_xx = sum(x * x for x, _ in points)
             sum_xy = sum(x * y for x, y in points)
 
-            slope     = (n * sum_xy - sum_x * sum_y) / (n * sum_xx - sum_x ** 2)
+            slope = (n * sum_xy - sum_x * sum_y) / (n * sum_xx - sum_x ** 2)
             intercept = (sum_y - slope * sum_x) / n
 
             linear_regression = {
@@ -166,8 +166,7 @@ def _run_evaluation() -> None:
 
     echo(f"...done ({round(time.time() - t0)}s).", always=True)
 
-    date_id = "-".join(re.split(r"[^\d]+", datetime.now().isoformat())[:-3])
-    results_dir = _HERE / "results" / date_id
+    results_dir = _HERE / "results" / run_id()
 
     results_dir.mkdir(parents=True, exist_ok=True)
     (results_dir / "D2Snap.json").write_text(json.dumps({
