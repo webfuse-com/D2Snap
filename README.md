@@ -167,7 +167,7 @@ npm run test:<SUITE> -- [<TEST-NAME=*> # e.g., D2Snap.options.minify] [<FLAG>*]
 | `unit` | | |
 | `end-to-end` | | |
 | `regression` | | |
-| `regression:syntax` | `--next-failure` | _Over 90 real-world web pages_ |
+| `regression:syntax` | `--next-failure` | Over 90 real-world web pages |
 
 #### Evaluate
 

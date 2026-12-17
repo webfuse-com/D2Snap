@@ -1,5 +1,8 @@
-dataset/dom/*.html filter=lfs diff=lfs merge=lfs -text
-dataset/gui/*.png filter=lfs diff=lfs merge=lfs -text
-dataset/bu/*.png filter=lfs diff=lfs merge=lfs -text
-dataset/bu/*.txt filter=lfs diff=lfs merge=lfs -text
-test/_files/_regression/*.html filter=lfs diff=lfs merge=lfs -text
+dist.*/** linguist-generated
+test/_files/**/*.html linguist-documentation
+
+dataset/dom/*.html filter=lfs diff=lfs merge=lfs -text linguist-documentation
+dataset/gui/*.png filter=lfs diff=lfs merge=lfs -text linguist-documentation
+dataset/bu/*.png filter=lfs diff=lfs merge=lfs -text linguist-documentation
+dataset/bu/*.txt filter=lfs diff=lfs merge=lfs -text linguist-documentation
+test/_files/_regression/*.html filter=lfs diff=lfs merge=lfs -text linguist-documentation
