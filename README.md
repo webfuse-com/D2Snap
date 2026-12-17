@@ -10,8 +10,6 @@
 
 ### Example
 
-> Get an idea of how it works: try the 🧪 **[Interactive Demo](https://webfuse-com.github.io/D2Snap)**.
-
 ``` html
 <section class="container" tabindex="3" required="true" type="example">
   <div class="mx-auto" data-topic="products" required="false">
@@ -72,6 +70,10 @@
 ```
 
 > Output formatted in debug mode.
+
+<a href="https://webfuse-com.github.io/D2Snap" target="_blank">
+  <img src="./.github/demo.png" alt="Try the Demo">
+</a>
 
 ##
 

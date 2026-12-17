@@ -56,16 +56,6 @@ const RAW_TEXT_TAG_NAMES = /* @__PURE__ */ new Set([
 const PREFORMATTED_TAG_NAMES = /* @__PURE__ */ new Set([
   "PRE"
 ]);
-const NON_RENDERED_TAG_NAMES = /* @__PURE__ */ new Set([
-  "SCRIPT",
-  "STYLE",
-  "NOSCRIPT",
-  "TEMPLATE"
-]);
-const SVG_LABEL_TAG_NAMES = [
-  "title",
-  "desc"
-];
 const ACTIONABLE_ROLE_ATTRIBUTE_VALUES = [
   "button",
   "checkbox",
@@ -86,9 +76,7 @@ const ACTIONABLE_ROLE_ATTRIBUTE_VALUES = [
 export {
   ACTIONABLE_ROLE_ATTRIBUTE_VALUES,
   INLINE_TAG_NAMES,
-  NON_RENDERED_TAG_NAMES,
   PREFORMATTED_TAG_NAMES,
   RAW_TEXT_TAG_NAMES,
-  SVG_LABEL_TAG_NAMES,
   VOID_TAG_NAMES
 };

@@ -338,6 +338,10 @@ iframe {
     gap: var(--space-m);
 }
 
+.flex--end {
+    justify-content: flex-end;
+}
+
 .flex--between {
     justify-content: space-between;
 }
@@ -497,10 +501,6 @@ iframe {
     flex: 0 0 auto;
     padding: var(--space-s);
     overflow: auto;
-}
-
-.card-wrapper {
-    width: fit-content;
 }
 
 .copy-button, .clear-button {

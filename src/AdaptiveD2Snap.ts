@@ -11,7 +11,7 @@ import {
 import { resolveRoot, serializeSnapshotRoot } from "./util.dom.js";
 import { searchITP } from "./util.search.js";
 import { getByteLength, getSizeRatio } from "./util.text.js";
-import { d2Snap as _d2Snap, normalizeDOM as _normalizeDOM } from "./D2Snap.js";
+import { d2Snap as _d2Snap, preProcess as _preProcess } from "./D2Snap.js";
 
 
 export interface AdaptiveParameters {
@@ -65,11 +65,10 @@ export function adaptiveD2Snap(
 	const originalSize: number = getByteLength(serializeSnapshotRoot(resolveRoot(dom)));
 
 	// Pre-process once (according to the options)
-	const normalizedDOM: Element = _normalizeDOM(dom, options).dom;
+	const preProcessedDOM: Element = _preProcess(dom, options);
 	const snapshotOptions: DeepPartial<D2SnapOptions> = {
 		...options,
 
-		normalizers: [],
 		shadowDOM: false,
 		uniqueIDs: false
 	};
@@ -83,7 +82,7 @@ export function adaptiveD2Snap(
 	let isPlateau: boolean = false;
 
 	const snap = (r: number) => {
-		const snapshot: D2SnapResult = _d2Snap(normalizedDOM, r, r, r, snapshotOptions);
+		const snapshot: D2SnapResult = _d2Snap(preProcessedDOM, r, r, r, snapshotOptions);
 		const tokenEstimate: number = snapshot.meta.tokenEstimate;
 
 		snapshotCount++;
@@ -144,7 +143,7 @@ export function adaptiveD2Snap(
 	};
 	result.adaptiveIterations = snapshotCount - 1;
 
-	// Sizes refer to the input DOM (not the normalized one)
+	// Sizes refer to the input DOM (not the pre-processed one)
 	result.meta.originalSize = originalSize;
 	Object.defineProperty(result.meta, "sizeRatio", {
 		get: () => getSizeRatio(result.meta.snapshotSize, originalSize),

@@ -16,7 +16,7 @@ await test("Take DOM snapshot (linearized)", async () => {
 
     assertAlmostEqual(
         snapshot.meta.sizeRatio,
-        0.32,
+        0.37,
         2,
         "Invalid DOM snapshot size ratio"
     );

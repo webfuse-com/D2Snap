@@ -1,30 +1,10 @@
 import isActionableElement from "./options.classifiers/is-actionable-element.js";
 import isTextElement from "./options.classifiers/is-text-element.js";
-import {
-  filterAttributes,
-  filterComments,
-  filterDataUrls,
-  filterNoiseElements,
-  filterEmptyImages,
-  normalizeIconClassesToImgs,
-  normalizeTextLabelAttributesToContent,
-  normalizeSvgsToImgs
-} from "./options.normalizers.js";
 import textRank from "./options.sentenceRankers/text-rank.js";
 import { DEFAULT_SETTINGS as IS_ACTIONABLE_ELEMENT_SETTINGS } from "./options.classifiers/is-actionable-element.js";
 import { DEFAULT_SETTINGS as IS_TEXT_ELEMENT_SETTINGS } from "./options.classifiers/is-text-element.js";
-import { DEFAULT_SETTINGS as FILTER_ATTRIBUTES_SETTINGS } from "./options.normalizers/filter-attributes.js";
-import { DEFAULT_SETTINGS as FILTER_COMMENTS_SETTINGS } from "./options.normalizers/filter-comments.js";
-import { DEFAULT_SETTINGS as FILTER_DATA_URLS_SETTINGS } from "./options.normalizers/filter-data-urls.js";
-import { DEFAULT_SETTINGS as FILTER_NOISE_ELEMENTS_SETTINGS } from "./options.normalizers/filter-noise-elements.js";
-import { DEFAULT_SETTINGS as FILTER_EMPTY_IMAGES_SETTINGS } from "./options.normalizers/filter-empty-images.js";
-import { DEFAULT_SETTINGS as NORMALIZE_ICON_CLASSES_TO_IMGS_SETTINGS } from "./options.normalizers/normalize-icon-classes-to-imgs.js";
-import { DEFAULT_SETTINGS as NORMALIZE_TEXT_LABEL_ATTRIBUTES_TO_CONTENT_SETTINGS } from "./options.normalizers/normalize-text-label-attributes-to-content.js";
-import { DEFAULT_SETTINGS as NORMALIZE_SVGS_TO_IMGS_SETTINGS } from "./options.normalizers/normalize-svgs-to-imgs.js";
-import { DEFAULT_SETTINGS as ASSIGN_UNIQUE_IDS_SETTINGS } from "./options.normalizers/assign-unique-ids.js";
 import { DEFAULT_SETTINGS as TEXT_RANK_SETTINGS } from "./options.sentenceRankers/text-rank.js";
 import * as classifiers from "./options.classifiers.js";
-import * as normalizers from "./options.normalizers.js";
 import * as sentenceRankers from "./options.sentenceRankers.js";
 const ATTRIBUTE_SCORES = Object.freeze({
   // Maximum preservance:
@@ -106,31 +86,10 @@ const CLASSIFIERS = Object.freeze({
   actionableElement: isActionableElement,
   textFormattingElement: isTextElement
 });
-const NORMALIZERS = Object.freeze([
-  filterComments,
-  filterNoiseElements,
-  filterEmptyImages,
-  normalizeSvgsToImgs,
-  normalizeIconClassesToImgs,
-  normalizeTextLabelAttributesToContent,
-  filterAttributes,
-  filterDataUrls
-]);
 const SENTENCE_RANKER = textRank;
 const CLASSIFIER_SETTINGS = Object.freeze({
   isActionableElement: IS_ACTIONABLE_ELEMENT_SETTINGS,
   isTextElement: IS_TEXT_ELEMENT_SETTINGS
-});
-const NORMALIZER_SETTINGS = Object.freeze({
-  filterAttributes: FILTER_ATTRIBUTES_SETTINGS,
-  filterComments: FILTER_COMMENTS_SETTINGS,
-  filterDataUrls: FILTER_DATA_URLS_SETTINGS,
-  filterNoiseElements: FILTER_NOISE_ELEMENTS_SETTINGS,
-  filterEmptyImages: FILTER_EMPTY_IMAGES_SETTINGS,
-  normalizeIconClassesToImgs: NORMALIZE_ICON_CLASSES_TO_IMGS_SETTINGS,
-  normalizeTextLabelAttributesToContent: NORMALIZE_TEXT_LABEL_ATTRIBUTES_TO_CONTENT_SETTINGS,
-  normalizeSvgsToImgs: NORMALIZE_SVGS_TO_IMGS_SETTINGS,
-  assignUniqueIds: ASSIGN_UNIQUE_IDS_SETTINGS
 });
 const SENTENCE_RANKER_SETTINGS = Object.freeze({
   textRank: TEXT_RANK_SETTINGS
@@ -139,11 +98,8 @@ export {
   ATTRIBUTE_SCORES,
   CLASSIFIERS,
   CLASSIFIER_SETTINGS,
-  NORMALIZERS,
-  NORMALIZER_SETTINGS,
   SENTENCE_RANKER,
   SENTENCE_RANKER_SETTINGS,
   classifiers,
-  normalizers,
   sentenceRankers
 };

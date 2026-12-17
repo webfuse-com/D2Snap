@@ -1,7 +1,7 @@
 import { resolveRoot, serializeSnapshotRoot } from "./util.dom.js";
 import { searchITP } from "./util.search.js";
 import { getByteLength, getSizeRatio } from "./util.text.js";
-import { d2Snap as _d2Snap, normalizeDOM as _normalizeDOM } from "./D2Snap.js";
+import { d2Snap as _d2Snap, preProcess as _preProcess } from "./D2Snap.js";
 const TOKEN_TOLERANCE = 0.05;
 const RATIO_RESOLUTION = 1e-3;
 const ITP_K1 = 0.05;
@@ -17,10 +17,9 @@ function throwTokenLimitError(maxTokens, tokenEstimate) {
 }
 function adaptiveD2Snap(dom, maxTokens = 2 ** 15, maxIterations = 5, options = {}) {
   const originalSize = getByteLength(serializeSnapshotRoot(resolveRoot(dom)));
-  const normalizedDOM = _normalizeDOM(dom, options).dom;
+  const preProcessedDOM = _preProcess(dom, options);
   const snapshotOptions = {
     ...options,
-    normalizers: [],
     shadowDOM: false,
     uniqueIDs: false
   };
@@ -31,7 +30,7 @@ function adaptiveD2Snap(dom, maxTokens = 2 ** 15, maxIterations = 5, options = {
   let withinTokenEstimate = -1;
   let isPlateau = false;
   const snap = (r) => {
-    const snapshot = _d2Snap(normalizedDOM, r, r, r, snapshotOptions);
+    const snapshot = _d2Snap(preProcessedDOM, r, r, r, snapshotOptions);
     const tokenEstimate = snapshot.meta.tokenEstimate;
     snapshotCount++;
     isPlateau = tokenEstimate === aboveTokenEstimate || tokenEstimate === withinTokenEstimate;

@@ -8,7 +8,6 @@ import { deepMerge } from "./util.obj.js";
 import { getByteLength, getSizeRatio, transformWithRanking } from "./util.text.js";
 import { snapTextBlocks } from "./D2Snap.text.js";
 import * as defaults from "./constants.defaults.js";
-import { assignUniqueIds } from "./options.normalizers.js";
 const COLON_SCHEME_TAG_REGEX = /^[a-z][a-z0-9+.-]*:(?![a-z_][a-z0-9_.-]*$)/i;
 const WHITESPACE_REGEX = /^\s$/;
 function validateUnitParameter(name, value) {
@@ -79,39 +78,15 @@ function createVirtualDOM(document, rootElement) {
   const liveDOM = rootElement.localName.toLowerCase() === "html" ? rootElement.querySelector("body") ?? rootElement : rootElement;
   return { inertDoc, virtualDOM, liveDOM };
 }
-function resolveNormalizers(options) {
-  const normalizers = [...options.normalizers];
-  options.uniqueIDs && !normalizers.includes(assignUniqueIds) && normalizers.push(assignUniqueIds);
-  return normalizers;
-}
-function normalizeDOM(dom, options = {}) {
+function preProcess(dom, options = {}) {
   const document = resolveDocument(dom);
   if (!document) throw new ReferenceError("Could not resolve a valid document object from DOM");
-  const rootElement = resolveRoot(dom);
-  const optionsWithDefaults = deepMerge({
-    classifiers: defaults.CLASSIFIERS,
-    normalizers: defaults.NORMALIZERS,
-    shadowDOM: false,
-    uniqueIDs: false
-  }, options);
-  const { inertDoc, virtualDOM, liveDOM } = createVirtualDOM(document, rootElement);
+  const { inertDoc, virtualDOM, liveDOM } = createVirtualDOM(document, resolveRoot(dom));
   preProcessDOM(virtualDOM, liveDOM, inertDoc, {
-    classifiers: optionsWithDefaults.classifiers,
-    normalizers: resolveNormalizers(optionsWithDefaults),
-    shadowDOM: optionsWithDefaults.shadowDOM
+    shadowDOM: options.shadowDOM ?? false,
+    uniqueIDs: options.uniqueIDs ?? false
   });
-  return {
-    dom: virtualDOM,
-    get html() {
-      return virtualDOM.innerHTML;
-    },
-    get innerHTML() {
-      return virtualDOM.innerHTML;
-    },
-    get outerHTML() {
-      return virtualDOM.outerHTML;
-    }
-  };
+  return virtualDOM;
 }
 function d2Snap(dom, ...args) {
   const { rE, rA, rT, options } = resolveD2SnapArgs(args);
@@ -129,7 +104,6 @@ function d2Snap(dom, ...args) {
     filterEmptyElements: true,
     prose: false,
     minify: true,
-    normalizers: defaults.NORMALIZERS,
     shadowDOM: false,
     sentenceRanker: defaults.SENTENCE_RANKER,
     markdown: true,
@@ -221,9 +195,8 @@ function d2Snap(dom, ...args) {
   timings.clone = t() - t0;
   t0 = t();
   preProcessDOM(virtualDOM, liveDOM, inertDoc, {
-    classifiers: optionsWithDefaults.classifiers,
-    normalizers: resolveNormalizers(optionsWithDefaults),
-    shadowDOM: optionsWithDefaults.shadowDOM
+    shadowDOM: optionsWithDefaults.shadowDOM,
+    uniqueIDs: optionsWithDefaults.uniqueIDs
   });
   timings.preProcessing = t() - t0;
   t0 = t();
@@ -323,6 +296,6 @@ function d2Snap(dom, ...args) {
 export {
   d2Snap,
   getAttributeScore,
-  normalizeDOM,
+  preProcess,
   resolveD2SnapArgs
 };

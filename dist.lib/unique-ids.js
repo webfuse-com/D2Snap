@@ -1,9 +1,5 @@
-import { isInlineElement, isVoidElement } from "../util.html.js";
-import { forElements } from "./util.normalizers.js";
-import { CONFIG } from "../config.js";
-const DEFAULT_SETTINGS = Object.freeze({
-  attributeName: CONFIG.uniqueAttributeName
-});
+import { isInlineElement, isVoidElement } from "./util.html.js";
+import { CONFIG } from "./config.js";
 const NEXT_UNIQUE_IDS = /* @__PURE__ */ new WeakMap();
 const OCCUPIED_UNIQUE_IDS = /* @__PURE__ */ new WeakMap();
 function resolveAttributeAsString(elementNode, attributeName) {
@@ -28,18 +24,15 @@ function allocateUniqueID(liveDocument, virtualDocument, attributeName) {
   nextUniqueIDs.set(attributeName, uniqueID + 1);
   return uniqueID.toString();
 }
-var assign_unique_ids_default = forElements((virtualElement, liveElement, context, settings = {}) => {
-  const attributeName = settings.attributeName ?? DEFAULT_SETTINGS.attributeName;
-  if (liveElement === virtualElement) return;
+function assignUniqueID(virtualElement, liveElement, virtualDocument, attributeName = CONFIG.uniqueAttributeName) {
   if (isInlineElement(liveElement.tagName) && isVoidElement(liveElement.tagName)) return;
   let uniqueID = resolveAttributeAsString(liveElement, attributeName);
   if (!uniqueID) {
-    uniqueID = allocateUniqueID(liveElement.ownerDocument, context.document, attributeName);
+    uniqueID = allocateUniqueID(liveElement.ownerDocument, virtualDocument, attributeName);
     liveElement.setAttribute(attributeName, uniqueID);
   }
   virtualElement.setAttribute(attributeName, uniqueID);
-});
+}
 export {
-  DEFAULT_SETTINGS,
-  assign_unique_ids_default as default
+  assignUniqueID
 };

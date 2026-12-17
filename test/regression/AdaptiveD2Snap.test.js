@@ -1,6 +1,6 @@
 import { JSDOM } from "jsdom";
 
-import { adaptiveD2Snap, d2Snap, defaults } from "../../dist.lib/api.js";
+import { adaptiveD2Snap, d2Snap } from "../../dist.lib/api.js";
 
 
 const HTML = `
@@ -112,21 +112,23 @@ await test("Adaptive snapshot (close to the limit, equivalent to d2Snap)", async
 });
 
 await test("Adaptive snapshot (pre-processed once)", async () => {
-    let calls = 0;
-    const countingNormalizers = defaults.NORMALIZERS.map(normalizer => (...args) => {
-        calls++;
+    const adaptiveDocument = new JSDOM(HTML).window.document;
+    const directDocument = new JSDOM(HTML).window.document;
 
-        return normalizer(...args);
-    });
-
-    await d2Snap(HTML, 0, 0, 0, { normalizers: countingNormalizers });
-    const callsPerSnapshot = calls;
-
-    calls = 0;
-    const snapshot = await adaptiveD2Snap(HTML, Math.round((UNREDUCED + MINIMAL) / 2), 5, { normalizers: countingNormalizers });
+    const snapshot = await adaptiveD2Snap(adaptiveDocument, Math.round((UNREDUCED + MINIMAL) / 2), 5, { uniqueIDs: true });
+    const { rE, rA, rT } = snapshot.parameters;
 
     assertTrue(snapshot.adaptiveIterations >= 2, "Search too short to tell");
-    assertEqual(calls, callsPerSnapshot, `Normalizers ran per snapshot (${calls} calls; ${callsPerSnapshot} per snapshot)`);
+    assertEqual(
+        snapshot.html,
+        (await d2Snap(directDocument, rE, rA, rT, { uniqueIDs: true })).html,
+        "Not equivalent to d2Snap (pre-processed with unique IDs)"
+    );
+    assertEqual(
+        adaptiveDocument.body.innerHTML,
+        directDocument.body.innerHTML,
+        "Unique IDs assigned per snapshot"
+    );
 });
 
 await test("Adaptive snapshot (no reiteration on a plateau)", async () => {

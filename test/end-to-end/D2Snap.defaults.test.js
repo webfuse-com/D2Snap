@@ -21,7 +21,7 @@ await test("Take DOM snapshot (defaults)", async () => {
         "Invalid DOM snapshot (pizza)"
     );
 
-    // All default features: normalizers, folding, attribute scores, text ranking, Markdown, empty elements, minification
+    // All default features: folding, attribute scores, text ranking, Markdown, empty elements, minification
     const snapshotHamburger = await d2Snap(HAMBURGER_HTML, 0.5, 0.5, 0.5);
 
     await writeActual("hamburger/hamburger.defaults", snapshotHamburger.html);

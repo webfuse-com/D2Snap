@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 
 import { FILES_DIRECTORY_PATH as TEST_FILES_DIRECTORY_PATH, writeActual } from "../../test.util.js";
 
-import { formatHTML, isVoidElement, isRawTextElement } from "../../../dist.lib/util.html.js";
+import { formatHTML, isVoidElement } from "../../../dist.lib/util.html.js";
 import { getAttributeScore } from "../../../dist.lib/D2Snap.js";
 import { d2Snap, defaults } from "../../../dist.lib/api.js";
 
@@ -32,31 +32,19 @@ const DOWNSAMPLING_ATTRIBUTE_SCORES = {
     "aria-label": 1.0,
     "text": 1.0,
 };
-const DOWNSAMPLING_ICON_CLASS_PREFIXES = [ "fa", "icon", "ti" ];
 const DOWNSAMPLING_ARGS = [
     DOWNSAMPLING_RATIOS.rE,
     DOWNSAMPLING_RATIOS.rA,
     DOWNSAMPLING_RATIOS.rT,
     {
         debug: true,
-        attributeScores: DOWNSAMPLING_ATTRIBUTE_SCORES,
-        // Default normalizers, with icon fonts
-        normalizers: defaults.NORMALIZERS
-            .map(normalizer => (normalizer === defaults.normalizers.normalizeIconClassesToImgs)
-                ? (virtualNode, liveNode, context) => normalizer(virtualNode, liveNode, context, {
-                    iconClassPrefixes: DOWNSAMPLING_ICON_CLASS_PREFIXES
-                })
-                : normalizer)
+        attributeScores: DOWNSAMPLING_ATTRIBUTE_SCORES
     }
 ];
 
 
 const isActionableElement = defaults.classifiers.isActionableElement;
 
-const FILTERED_TAG_NAMES = new Set(defaults.NORMALIZER_SETTINGS.filterNoiseElements.tagNames.map(t => t.toUpperCase()));
-const FILTERED_ATTRIBUTE_NAMES = new Set(defaults.NORMALIZER_SETTINGS.filterAttributes.attributeNames.map(a => a.toLowerCase()));
-const DATA_URL_ATTRIBUTE_NAMES = new Set(defaults.NORMALIZER_SETTINGS.filterDataUrls.attributeNames.map(a => a.toLowerCase()));
-const DATA_URL_VALUE_PATTERN = defaults.NORMALIZER_SETTINGS.filterDataUrls.valuePattern;
 const TEXT_FORMATTING_TAG_NAMES = new Set(defaults.CLASSIFIER_SETTINGS.isTextElement.tagNames.map(t => t.toUpperCase()));
 const TEXT_FORMATTING_PASSTHROUGH_TAG_NAMES = new Set([ "TABLE" ]);
 // Bogus elements re-parsed from markdown autolinks (e.g., <https:>); namespaced elements (e.g., <ns:widget>) have a name after the colon.
@@ -117,22 +105,6 @@ async function traverseDOM(domRoot, nodeFn) {
 
 const contextMessage = (message, errorContextStr) => [ message, errorContextStr ].join("\n");
 
-function checkElementNode_noFilter(element, errorContextStr) {
-    // Assert element was not supposed to be filtered.
-    return assertTrue(
-        !FILTERED_TAG_NAMES.has(element.tagName.toUpperCase()),
-        contextMessage(`Filtered element (${element.tagName.toUpperCase()}) is removed`, errorContextStr)
-    );
-}
-
-function checkElementNode_SVGNormalized(element, errorContextStr) {
-    // Assert SVG was normalized to IMG.
-    return assertTrue(
-        element.tagName.toUpperCase() !== "SVG",
-        contextMessage("SVG element is normalized to <img>", errorContextStr)
-    );
-}
-
 function checkElementNode_voidHasNoChildNodes(element, errorContextStr) {
     // Assert void element has no child nodes (not serialized, i.e., silently lost; e.g., merged into by a container).
     if(!isVoidElement(element.tagName)) return true;
@@ -161,38 +133,6 @@ function checkElementNode_notEmpty(element, errorContextStr) {
     );
 }
 
-function checkElementNode_hasDescriptor(element, errorContextStr) {
-    // Assert actionable element has an idiomatic descriptor; in general (recoverable) direct descendant text contents.
-    if(
-        !isActionableElement(element)   // check all?
-        || isVoidElement(element.tagName)
-        || isRawTextElement(element.tagName)
-    ) {
-        return true;
-    }
-    if(([ ...element.children ].some(child => isActionableElement(child)))) {
-        return true;
-    }
-    if((element.tagName.toUpperCase() === "A" && !element.hasAttribute("href"))) {
-        return true;
-    }
-    const elementHasDescriptor = (
-        element.hasAttribute("aria-labelledby")
-        || element.hasAttribute("aria-label")
-        || element.hasAttribute("title")
-    );
-    if(!elementHasDescriptor) {
-        return true;
-    }
-
-    const hasText = !!element.textContent.trim().length;
-
-    return assertTrue(
-        hasText,
-        contextMessage("Actionable element has proper descriptor", errorContextStr)
-    );
-}
-
 function checkElementNode_textWasFormatted(element, errorContextStr) {
     // Assert element was not supposed to be text formatted via MD.
     if(isActionableElement(element)) return true;
@@ -215,21 +155,10 @@ function checkElementNode_textWasFormatted(element, errorContextStr) {
 
 function checkElementNode(element, errorContextStr) {
     return (
-        checkElementNode_noFilter(element, errorContextStr)
-        && checkElementNode_SVGNormalized(element, errorContextStr)
-        && checkElementNode_voidHasNoChildNodes(element, errorContextStr)
+        checkElementNode_voidHasNoChildNodes(element, errorContextStr)
         && checkElementNode_noSchemeTag(element, errorContextStr)
         && checkElementNode_notEmpty(element, errorContextStr)
-        && checkElementNode_hasDescriptor(element, errorContextStr)
         && checkElementNode_textWasFormatted(element, errorContextStr)
-    );
-}
-
-function checkAttribute_noFilter(attr, errorContextStr) {
-    // Assert attribute was not supposed to be filtered.
-    return assertTrue(
-        !FILTERED_ATTRIBUTE_NAMES.has(attr.name.toLowerCase()),
-        contextMessage(`Filtered attribute (${attr.name}) is removed`, errorContextStr)
     );
 }
 
@@ -247,21 +176,9 @@ function checkAttribute_scoresAboveThreshold(attr, errorContextStr) {
     );
 }
 
-function checkAttribute_valueIsNoDataURL(attr, errorContextStr) {
-    // Assert attribute value is no data URL (filtered by default, for the configured attributes).
-    if(!DATA_URL_ATTRIBUTE_NAMES.has(attr.name.toLowerCase())) return true;
-
-    return assertTrue(
-        !DATA_URL_VALUE_PATTERN.test(attr.value.trim()),
-        contextMessage(`Attribute (${attr.name}) value is no data URL`, errorContextStr)
-    );
-}
-
 function checkAttributeNode(attr, errorContextStr) {
     return (
-        checkAttribute_noFilter(attr, errorContextStr)
-        && checkAttribute_scoresAboveThreshold(attr, errorContextStr)
-        && checkAttribute_valueIsNoDataURL(attr, errorContextStr)
+        checkAttribute_scoresAboveThreshold(attr, errorContextStr)
     );
 }
 
@@ -271,11 +188,8 @@ function checkTextNode(text, errorContextStr) {
 }
 
 function checkCommentNode(comment, errorContextStr) {
-    // Assert comment was not supposed to be filtered (all comments are, by default).
-    return assertTrue(
-        false,
-        contextMessage("Comment is removed", errorContextStr)
-    );
+    // Comments are kept: no-op.
+    return true;
 }
 
 

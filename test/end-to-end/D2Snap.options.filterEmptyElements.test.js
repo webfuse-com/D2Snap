@@ -1,6 +1,6 @@
 import { readTestFile, writeActual, readExpected, flattenDOMSnapshot } from "../test.util.js";
 
-import { d2Snap, defaults } from "../../dist.lib/api.js";
+import { d2Snap } from "../../dist.lib/api.js";
 
 
 const HOTDOG_HTML = await readTestFile("hotdog/hotdog.options.filterEmptyElements");
@@ -39,12 +39,10 @@ await test("Take DOM snapshot (options.filterEmptyElements)", async () => {
         "Invalid DOM snapshot"
     );
 
-    // No empty element filter (incl. empty image normalizer)
+    // No empty element filter
     const snapshotNoFilter = await d2Snap(HOTDOG_HTML, 0, 1, 1, {
         debug: true,
-        filterEmptyElements: false,
-        normalizers: defaults.NORMALIZERS
-            .filter(normalizer => normalizer !== defaults.normalizers.filterEmptyImages)
+        filterEmptyElements: false
     });
 
     assertIn(

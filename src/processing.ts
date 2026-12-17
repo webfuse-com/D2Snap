@@ -1,10 +1,11 @@
-import { type D2SnapOptions, type NodeNormalizerFn, type NormalizerContext } from "./types.js";
-import { NodeType, NodeFilter } from "./enums.js";
-import { minifyDOM, resolveComposedChildNodes, resolveReplacingNodes, traverseDom } from "./util.dom.js";
+import { type D2SnapOptions } from "./types.js";
+import { NodeFilter } from "./enums.js";
+import { minifyDOM, resolveComposedChildNodes, traverseDom } from "./util.dom.js";
 import { formatHTML, isVoidElement } from "./util.html.js";
+import { assignUniqueID } from "./unique-ids.js";
 
 
-type DOMPreProcessingOptions = Pick<D2SnapOptions, "classifiers" | "normalizers" | "shadowDOM">;
+type DOMPreProcessingOptions = Pick<D2SnapOptions, "shadowDOM" | "uniqueIDs">;
 
 interface DOMPostProcessingOptions {
 	filterEmptyElements: boolean;
@@ -52,76 +53,17 @@ function composeAndMapChildNodes(
 	}
 }
 
-function resolveLiveNode(
-	virtualNode: Node,
-	liveByVirtual: Map<Node, Node>,
-	inheritedLiveByVirtual: Map<Node, Node>
-): Node {
-	const resolve = (node: Node): Node | undefined => {
-		return liveByVirtual.get(node) ?? inheritedLiveByVirtual.get(node);
-	};
-
-	if(virtualNode.nodeType !== NodeType.ATTRIBUTE_NODE) return resolve(virtualNode) ?? virtualNode;
-
-	const virtualAttr = virtualNode as Attr;
-	const liveElement: Element | undefined = virtualAttr.ownerElement
-		? resolve(virtualAttr.ownerElement) as Element | undefined
-		: undefined;
-
-	return liveElement?.getAttributeNodeNS(virtualAttr.namespaceURI, virtualAttr.localName)
-		?? virtualAttr;
-}
-
-function applyNormalizers(
-	normalizers: readonly NodeNormalizerFn[],
-	virtualNode: Node,
-	liveNode: Node,
-	inheritedLiveByVirtual: Map<Node, Node>,
-	context: NormalizerContext
-): void {
-	for(const normalizer of normalizers) {
-		const parentNode: Node | null = virtualNode.parentNode;
-		const previousSibling: Node | null = virtualNode.previousSibling;
-		const nextSibling: Node | null = virtualNode.nextSibling;
-		const ownerElement: Element | null = (virtualNode as Attr).ownerElement ?? null;
-
-		normalizer(virtualNode, liveNode, context);
-
-		// Attachment check in constant time (no ancestor walk).
-		const isAttached: boolean = (virtualNode.nodeType === NodeType.ATTRIBUTE_NODE)
-			? ((virtualNode as Attr).ownerElement === ownerElement)
-			: (virtualNode.parentNode === parentNode);
-
-		if(isAttached) continue;
-
-		// Removed or replaced: replacement nodes inherit the live reference.
-		for(const replacingNode of resolveReplacingNodes(parentNode, previousSibling, nextSibling)) {
-			(replacingNode.nodeType === liveNode.nodeType)
-				&& inheritedLiveByVirtual.set(replacingNode, liveNode);
-		}
-
-		return;
-	}
-}
-
-
 export function preProcessDOM(
 	virtualDomRoot: Element,
 	liveDomRoot: Element,
 	document: Document,
 	options: DOMPreProcessingOptions
 ): void {
-	const normalizers: readonly NodeNormalizerFn[] = options.normalizers;
-	const context: NormalizerContext = {
-		classifiers: options.classifiers,
-		document
-	};
+	if(!options.shadowDOM && !options.uniqueIDs) return;
 
 	// Lazy pairing during the traversal: a node's children are paired (and composed,
-	// in case of enabled shadow DOM) when the node is visited, before its normalizers run.
+	// in case of enabled shadow DOM) when the node is visited.
 	const liveByVirtual: Map<Node, Node> = new Map<Node, Node>();
-	// Replacements created by normalizers (never composed, only inherit).
-	const inheritedLiveByVirtual: Map<Node, Node> = new Map<Node, Node>();
 
 	// Non-full document input snippets are wrapped by BODY: pair the wrapped child.
 	const virtualDomRootEquivalent: Element = (virtualDomRoot.tagName === liveDomRoot.tagName)
@@ -134,29 +76,20 @@ export function preProcessDOM(
 	(virtualDomRootEquivalent === virtualDomRoot)
 		&& composeAndMapChildNodes(virtualDomRoot, liveDomRoot, liveByVirtual, document, options.shadowDOM);
 
-	traverseDom<Node>(
+	traverseDom<Element>(
 		virtualDomRoot,
-		NodeFilter.SHOW_ALL,
-		(node: Node) => {
-			const pairedLiveNode: Node | undefined = liveByVirtual.get(node);
+		NodeFilter.SHOW_ELEMENT,
+		(element: Element) => {
+			const pairedLiveElement: Element | undefined = liveByVirtual.get(element) as Element | undefined;
+
+			if(!pairedLiveElement) return;
 
 			// Compose
-			(pairedLiveNode && (node.nodeType === NodeType.ELEMENT_NODE))
-				&& composeAndMapChildNodes(node, pairedLiveNode, liveByVirtual, document, options.shadowDOM);
+			composeAndMapChildNodes(element, pairedLiveElement, liveByVirtual, document, options.shadowDOM);
 
-			// Normalize
-			// STRICT ORDER MATTERS
-			// Root node is not visited, otherwise the DOM would break.
-			// Attributes are visited (as nodes) before their element.
-			// Replacements are traversed next (full normalizer chain, inherited live reference).
-
-			applyNormalizers(
-				normalizers,
-				node,
-				resolveLiveNode(node, liveByVirtual, inheritedLiveByVirtual),
-				inheritedLiveByVirtual,
-				context
-			);
+			// Unique IDs
+			options.uniqueIDs
+				&& assignUniqueID(element, pairedLiveElement, document);
 		}
 	);
 }

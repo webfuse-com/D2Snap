@@ -9,11 +9,6 @@ export type TextNode = Node & {
 export type DOM = Document | Element;
 export type ElementClassifierFn<T> = (element: T) => boolean;
 export type SentenceRankerFn = (sentences: string[]) => string[];
-export type NodeNormalizerFn = (virtualNode: Node, liveNode: Node, context: NormalizerContext) => void;
-export interface NormalizerContext {
-    classifiers: D2SnapOptions["classifiers"];
-    document: Document;
-}
 export interface ElementWithDepth extends HTMLElement {
     depth: number;
 }
@@ -34,7 +29,6 @@ export interface D2SnapOptions {
     };
     debug: boolean;
     filterEmptyElements: boolean;
-    normalizers: readonly NodeNormalizerFn[];
     /** Downsample text per element (direct text nodes as one text, across child elements) rather than per text node. */
     prose: boolean;
     /** One ranker, or null for no ranking (leading sentences are kept). */
@@ -54,14 +48,6 @@ export interface D2SnapRatios {
 }
 /** Argument forms of d2Snap() following the DOM (e.g., to pass all forms through a wrapper). */
 export type D2SnapArgs = [rE: number, rA: number, rT: number, options?: DeepPartial<D2SnapOptions>] | [ratios: D2SnapRatios, options?: DeepPartial<D2SnapOptions>];
-/** Pre-processing subset of the snapshot options (normalization without downsampling). */
-export type NormalizeDOMOptions = Pick<D2SnapOptions, "classifiers" | "normalizers" | "shadowDOM" | "uniqueIDs">;
-export interface NormalizeDOMResult {
-    dom: Element;
-    innerHTML: string;
-    html: string;
-    outerHTML: string;
-}
 export interface D2SnapResult {
     dom: Element;
     innerHTML: string;

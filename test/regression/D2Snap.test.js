@@ -2,30 +2,8 @@ import { JSDOM } from "jsdom";
 
 import { flattenDOMSnapshot } from "../test.util.js";
 
-import { d2Snap, defaults } from "../../dist.lib/api.js";
+import { d2Snap } from "../../dist.lib/api.js";
 
-
-// Default normalizers, with custom settings for the given ones (in place).
-function withNormalizerSettings(settingsByNormalizer) {
-    return defaults.NORMALIZERS
-        .map(normalizer => {
-            const settings = settingsByNormalizer.get(normalizer);
-
-            return settings
-                ? (virtualNode, liveNode, context) => normalizer(virtualNode, liveNode, context, settings)
-                : normalizer;
-        });
-}
-
-// Default normalizers, with the given label attribute names for all label-aware normalizers.
-function withLabelAttributeNames(labelAttributeNames) {
-    return withNormalizerSettings(new Map([
-        defaults.normalizers.filterEmptyImages,
-        defaults.normalizers.normalizeSvgsToImgs,
-        defaults.normalizers.normalizeIconClassesToImgs,
-        defaults.normalizers.normalizeTextLabelAttributesToContent
-    ].map(normalizer => [ normalizer, { labelAttributeNames } ])));
-}
 
 // ---------------------------------------------------------------------------
 // Scheme-tag regex guard: namespace-qualified custom elements (FB:LIKE style)
@@ -267,142 +245,6 @@ await test("Markdown autolink URL does not become a bogus container element", as
 	}
 });
 
-await test("Keep aria-labelledby descriptor of empty actionable element", async () => {
-    const html = `
-        <div class="ot-accordion-layout">
-            <button aria-expanded="false" aria-controls="ot-desc-id-5" aria-labelledby="ot-header-id-5"></button>
-            <div class="ot-acc-hdr">
-                <h4 class="ot-cat-header" id="ot-header-id-5">Social Media Cookies</h4>
-            </div>
-            <p id="ot-desc-id-5">
-                Social Media cookies are set by a range of social media services.
-            </p>
-        </div>
-    `;
-
-    for(const r of [ 0.1, 0.5, 0.9, 1.0 ]) {
-        const snapshot = await d2Snap(html, r, r, r, {
-            debug: true
-        });
-        const buttonText = (snapshot.dom.querySelector("button")?.textContent ?? "").trim();
-
-        assertEqual(
-            buttonText,
-            "Social Media Cookies",
-            `Actionable element lost its aria-labelledby descriptor at r=${r}`
-        );
-    }
-});
-
-await test("Normalize text label for non-raw-text content elements only", async () => {
-    const html = `
-        <div class="row">
-            <textarea aria-label="Example"></textarea>
-            <iframe title="YouTube player"></iframe>
-        </div>
-        <div class="row">
-            <div role="heading" aria-label="Checkout"></div>
-        </div>
-    `;
-
-    const snapshot = await d2Snap(html, 0, 1, 1, {
-        debug: true,
-        filterEmptyElements: false
-    });
-    const snapshotHTML = flattenDOMSnapshot(snapshot.html);
-
-    assertIn(
-        "<textarea></textarea>",
-        snapshotHTML,
-        `Raw-text element incorrectly normalized (TEXTAREA)`
-    );
-    assertIn(
-        "<iframe></iframe>",
-        snapshotHTML,
-        `Raw-text element incorrectly normalized (IFRAME)`
-    );
-    assertIn(
-        "<div role=\"heading\">Checkout</div>",
-        snapshotHTML,
-        `Non-raw-text element incorrectly normalized (DIV)`
-    );
-});
-
-// ---------------------------------------------------------------------------
-// An image without 'alt' and 'src' attributes must not be filtered if text-label
-// promotion is enabled.
-// ---------------------------------------------------------------------------
-await test("Image element without 'alt' and 'src' but label attribute must not be filtered", async () => {
-    const html = `
-        <div>
-            <img title="Activate">
-            <img name="Deactivate">
-        </div>`;
-    const snapshot = await d2Snap(html, 0.9, 0.8, 0.7, {
-        debug: true,
-        normalizers: withLabelAttributeNames([ "name" ])
-    });
-
-    assertIn("![Deactivate]()", snapshot.html, "Image was filtered from snapshot");
-});
-
-// ---------------------------------------------------------------------------
-// An element with 'aria-labelledby' attribute that is described by an element embedded
-// in an SVG must not remain empty-normalized because of SVG-to-IMG normalization.
-// ---------------------------------------------------------------------------
-await test("Element with 'aria-labelledby' related to SVG and SVG both normalize", async () => {
-    const html = `
-        <svg><title id="label">Submit</title></svg>
-        <button aria-labelledby="label"></button>
-    `;
-    const snapshot = await d2Snap(html, 0, 1, 0, {
-        debug: true,
-        normalizers: withLabelAttributeNames([ "aria-labelledby" ])
-    });
-
-    assertNotIn("<svg>", snapshot.html, "SVG was preserved");
-    assertIn("![Submit]()", snapshot.html, "MD image is missing");
-    assertIn("<button>Submit</button>", flattenDOMSnapshot(snapshot.html), "Button text-label was not normalized");
-});
-
-// ---------------------------------------------------------------------------
-// Any input is ensured to be wrapped by a BODY element (if is no full document).
-// Root node-destructive operations would otherwise be no-ops, so filtering would
-// break at the root.
-// ---------------------------------------------------------------------------
-await test("Filterable root element must not error", async () => {
-    const html = `
-        <section class="wrapper">
-            <strong>Filters</strong>
-            <p>
-                Remove DOM features before downsampling.
-            </p>
-        </section>
-        <div class="wrapper">
-            <strong>Filters</strong>
-            <p>
-                Remove DOM features before downsampling.
-            </p>
-        </div>
-    `;
-    const dom = new JSDOM(html).window;
-    const document = dom.document;
-    const sectionRoot = dom.document.body.firstChild;
-
-    for(const input of [ html, document, sectionRoot ]) {
-        const snapshot = await d2Snap(input, 1, 1, 1, {
-            debug: true,
-            normalizers: withNormalizerSettings(new Map([
-                [ defaults.normalizers.filterNoiseElements, { tagNames: [ "SECTION" ] } ]
-            ]))
-        });
-
-        assertIn("<body>", snapshot.outerHTML, "Inserted wrapper root element (BODY) was removed");
-        assertNotIn("<section>", snapshot.outerHTML, "To-be-filtered root element (SECTION) was not removed");
-        assertNotIn("<div>", snapshot.outerHTML, "Not-to-be-filtered root element (DIV) was removed");
-    }
-});
-
 // ---------------------------------------------------------------------------
 // The markdown pass re-parses Turndown output as HTML (createContextualFragment).
 // Escaped markup in text (`&lt;img …&gt;`) is unescaped by Turndown; if it were not
@@ -424,9 +266,9 @@ await test("Escaped markup in text never re-parses into elements (markdown pass)
 });
 
 // ---------------------------------------------------------------------------
-// The live DOM is the agent's page: snapshotting must never mutate it. Normalizers
-// operate on a virtual clone and only read the live counterpart (labels, shadow roots).
-// Only the opt-in assignUniqueIds normalizer writes (IDs) to the live DOM.
+// The live DOM is the agent's page: snapshotting must never mutate it. Snapshots
+// operate on a virtual clone and only read the live counterpart (shadow roots).
+// Only the opt-in unique IDs are written to the live DOM.
 // ---------------------------------------------------------------------------
 await test("Snapshot does not mutate the live DOM (except unique IDs)", async () => {
     const html = `
@@ -537,32 +379,6 @@ await test("Unicode and emoji text is preserved", async () => {
 });
 
 // ---------------------------------------------------------------------------
-// Malformed accessibility references are common in the wild: self-references,
-// reference cycles, missing targets, and duplicate IDs. Label resolution must
-// terminate and resolve deterministically (first element with the ID wins).
-// ---------------------------------------------------------------------------
-await test("Malformed aria-labelledby references terminate and resolve deterministically", async () => {
-    const html = `
-        <main>
-            <button id="self" aria-labelledby="self"></button>
-            <button aria-labelledby="fries"></button>
-            <span id="fries" aria-labelledby="ketchup">Fries</span>
-            <span id="ketchup" aria-labelledby="fries">Ketchup</span>
-            <button aria-labelledby="missing"></button>
-            <span id="dup">First</span>
-            <span id="dup">Second</span>
-            <button class="dup" aria-labelledby="dup"></button>
-        </main>
-    `;
-    const snapshot = await d2Snap(html, 0, 1, 0, {
-        debug: true
-    });
-    const buttonTexts = [ ...snapshot.dom.querySelectorAll("button") ].map(button => button.textContent.trim());
-
-    assertEqual(buttonTexts, [ "", "Fries", "", "First" ], "Unexpected label resolution for malformed references");
-});
-
-// ---------------------------------------------------------------------------
 // Shadow DOM edge cases: closed shadow roots are inaccessible (light content only,
 // no crash); nested open shadow roots compose recursively, including slot fallback
 // content when nothing is assigned to a slot.
@@ -616,37 +432,10 @@ await test("Invalid downsampling ratios are rejected", async () => {
 });
 
 // ---------------------------------------------------------------------------
-// The uniqueIDs shortcut appends a normalizer to the effective list. It must never
-// push into NORMALIZERS (shared, frozen) or into a caller-provided list —
-// otherwise unique IDs would leak into all later snapshots.
-// ---------------------------------------------------------------------------
-await test("Unique IDs shortcut never mutates default or caller-provided normalizer lists", async () => {
-    const defaultNormalizers = [ ...defaults.NORMALIZERS ];
-    const customNormalizers = [ defaults.normalizers.filterComments ];
-
-    await d2Snap("<main><button>Add</button></main>", 0.5, 0.5, 0.5, {
-        uniqueIDs: true
-    });
-    await d2Snap("<main><button>Add</button></main>", 0.5, 0.5, 0.5, {
-        uniqueIDs: true,
-        normalizers: customNormalizers
-    });
-
-    assertEqual(defaults.NORMALIZERS.length, defaultNormalizers.length, "Default normalizers were mutated");
-    assertEqual(customNormalizers.length, 1, "Caller-provided normalizers were mutated");
-
-    const snapshot = await d2Snap("<main><button>Add</button></main>", 0.5, 0.5, 0.5);
-
-    assertNotIn("data-uid", snapshot.html, "Unique IDs leaked into a later snapshot");
-});
-
-// ---------------------------------------------------------------------------
 // Custom callbacks are user code: a sentence ranker may return nothing or sentences
-// that are not in the text, and a normalizer may replace elements with text nodes.
-// Neither may crash the snapshot. A throwing normalizer must surface its error
-// (never be swallowed into a silently incomplete snapshot).
+// that are not in the text. Neither may crash the snapshot.
 // ---------------------------------------------------------------------------
-await test("Custom callbacks: degenerate results do not crash, errors surface", async () => {
+await test("Custom callbacks: degenerate results do not crash", async () => {
     const textHTML = `<p>Pizza is round. Fries are long. Tacos are folded. Sushi is rolled.</p>`;
 
     for(const sentenceRanker of [ () => [], () => [ "Not in the text." ] ]) {
@@ -656,29 +445,6 @@ await test("Custom callbacks: degenerate results do not crash, errors surface", 
 
         assertTrue(typeof snapshot.html === "string", "Degenerate sentence ranker crashed the snapshot");
     }
-
-    const replacedSnapshot = await d2Snap(`<main><section><h2>Fries</h2></section><section><h2>Ketchup</h2></section></main>`, 0, 1, 0, {
-        normalizers: [
-            virtualNode => {
-                if(virtualNode.nodeType !== 1 || virtualNode.tagName !== "SECTION") return;
-
-                virtualNode.replaceWith(virtualNode.ownerDocument.createTextNode(`[${virtualNode.textContent.trim()}]`));
-            }
-        ]
-    });
-
-    assertIn("[Fries][Ketchup]", flattenDOMSnapshot(replacedSnapshot.html), "Element-to-text replacement was not applied");
-
-    let snapshotErr;
-    try {
-        await d2Snap("<p>Fries</p>", 0, 0, 0, {
-            normalizers: [ () => { throw new Error("Normalizer failed"); } ]
-        });
-    } catch(err) {
-        snapshotErr = err;
-    }
-
-    assertEqual(snapshotErr?.message, "Normalizer failed", "Normalizer error was swallowed");
 });
 
 // ---------------------------------------------------------------------------
@@ -708,48 +474,6 @@ await test("Input edge cases: Buffer, detached element, HEAD content, empty cont
 });
 
 // ---------------------------------------------------------------------------
-// Attribute names are case-sensitive on non-HTML elements: getAttribute("ARIA-LABEL")
-// finds `aria-label` on an HTML element, but not on an SVG element. Configured label
-// attribute names (often written in upper case) must still resolve on SVGs.
-// ---------------------------------------------------------------------------
-await test("Upper case label attribute names resolve on SVG elements", async () => {
-    const html = `
-        <main>
-            <span id="cart-label">Cart</span>
-            <svg aria-labelledby="cart-label"></svg>
-            <svg aria-label="Menu"></svg>
-        </main>
-    `;
-    const snapshot = await d2Snap(html, 0, 1, 0, {
-        normalizers: withLabelAttributeNames([ "ARIA-LABELLEDBY", "ARIA-LABEL" ])
-    });
-
-    assertIn("![Cart]()", snapshot.html, "SVG label reference (ARIA-LABELLEDBY) was not resolved");
-    assertIn("![Menu]()", snapshot.html, "SVG label (ARIA-LABEL) was not resolved");
-});
-
-// ---------------------------------------------------------------------------
-// Normalization order within an element: attributes are normalized BEFORE the element.
-// Otherwise, filterEmptyImages would see a data-URL `src` that filterDataUrls strips
-// only afterwards — leaving an empty `<img>` in the snapshot.
-// ---------------------------------------------------------------------------
-await test("Data-URL-only image is removed with default normalizers", async () => {
-    const html = `
-        <main>
-            <img src="data:image/png;base64,AA">
-            <img src="data:image/png;base64,AA" alt="Bread">
-            <p>Hotdog</p>
-        </main>
-    `;
-    const snapshot = await d2Snap(html, 0, 1, 0, {
-        markdown: false
-    });
-
-    assertEqual(snapshot.dom.querySelectorAll("img").length, 1, "Data-URL-only image was not removed");
-    assertNotIn("data:image", snapshot.html, "Data URL was not filtered");
-});
-
-// ---------------------------------------------------------------------------
 // Size metadata must measure the input on the same root as the snapshot: BODY
 // contents for documents, the element itself for element input (wrapped in a BODY
 // by snapshots). Regression: element input was measured without its own tag (and
@@ -762,7 +486,6 @@ await test("Size metadata measures the same root as the snapshot, in UTF-8 bytes
     const options = {
         filterEmptyElements: false,
         minify: false,
-        normalizers: [],
         sentenceRanker: sentences => sentences,
         markdown: false
     };
@@ -795,7 +518,6 @@ await test("Preformatted whitespace survives minification and formatting (no siz
     const options = {
         debug: true,
         filterEmptyElements: false,
-        normalizers: [],
         sentenceRanker: sentences => sentences,
         markdown: false
     };
@@ -821,7 +543,6 @@ await test("Debug formatting keeps spaces between inline elements", async () => 
     const html = `<nav class="menu"><a href="/burgers">Burgers</a>   <a href="/fries">Fries</a> <b>Hot</b> <i>Dogs</i></nav>`;
     const options = {
         filterEmptyElements: false,
-        normalizers: [],
         sentenceRanker: null,
         markdown: false
     };
@@ -871,11 +592,7 @@ async function countCalls(blockCount, prototypeName, methodName) {
     };
 
     try {
-        await d2Snap(window.document, 0.5, 0.5, 0.5, {
-            normalizers: defaults.NORMALIZERS.map(normalizer => (normalizer === defaults.normalizers.normalizeIconClassesToImgs)
-                ? (virtualNode, liveNode, context) => normalizer(virtualNode, liveNode, context, { iconClassPrefixes: [ "fa" ] })
-                : normalizer)
-        });
+        await d2Snap(window.document, 0.5, 0.5, 0.5);
     } finally {
         prototype[methodName] = method;
         window.close();

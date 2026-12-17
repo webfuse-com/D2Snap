@@ -115,7 +115,7 @@ export function resolveReplacingNodes(
 
 // Pre-order DFS: parent before child.
 // Children are read after the callback, so the latest DOM is traversed.
-// Attributes are visited (as nodes) before their element (as in normalization order).
+// Attributes are visited (as nodes) before their element.
 export function traverseDom<T>(
 	root: Element,
 	filter: number = NodeFilter.SHOW_ALL,

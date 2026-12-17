@@ -1,5 +1,5 @@
 import { type D2SnapOptions } from "./types.js";
-type DOMPreProcessingOptions = Pick<D2SnapOptions, "classifiers" | "normalizers" | "shadowDOM">;
+type DOMPreProcessingOptions = Pick<D2SnapOptions, "shadowDOM" | "uniqueIDs">;
 interface DOMPostProcessingOptions {
     filterEmptyElements: boolean;
     minify: boolean;

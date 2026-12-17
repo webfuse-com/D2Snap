@@ -148,7 +148,7 @@
                                                     It would be preserved in the output DOM for <code>rA = 0.5</code> or removed for <code>rA = 0.8</code>.
                                                 </p>
                                                 <p>
-                                                    The default D2Snap DOM normalizers recover anti-patterns, but perform no clean-up, such as pruning non-interactive subtrees. Removing attributes at a high threshold is thus volatile to semantic changes (e.g., when <code>aria-hidden</code> attributes are removed).
+                                                    D2Snap performs no clean-up, such as pruning non-interactive subtrees. Removing attributes at a high threshold is thus volatile to semantic changes (e.g., when <code>aria-hidden</code> attributes are removed).
                                                 </p>
                                             </div>
                                         </div>
@@ -158,33 +158,19 @@
                                         <input type="range" min="0" max="1" step="0.1" value="0" name="downsampling-rA">
                                         <output for="downsampling-rA"></output>
                                     </label>
-                                    <div class="flex flex--xs flex--between">
-                                        <div class="flex flex--xs">
-                                            <div class="tooltip">
-                                                <div class="tooltip-content" popover="manual">
-                                                    <p>
-                                                        Set all ratios to 0 for minimum downsampling.
-                                                        Without applying any extra option, the output DOM is identical to the input DOM.
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <button type="button" class="button button--s" data-ratios="0">
-                                                Min
-                                            </button>
-                                        </div>
-                                        <div class="flex flex--xs">
-                                            <button type="button" class="button button--s" data-ratios="1">
-                                                Max
-                                            </button>
-                                            <div class="tooltip">
-                                                <div class="tooltip-content" popover="manual">
-                                                    <p>
-                                                        Set all ratios to 1 for maximum downsampling.
-                                                        By design, this reduces the input DOM to a minimal, syntactically correct output DOM which still carries atomic actionability features.
-                                                    </p>
-                                                </div>
+                                    <div class="flex flex--xs flex--end">
+                                        <div class="tooltip">
+                                            <div class="tooltip-content" popover="manual">
+                                                <p>
+                                                    Set all ratios to 0 for minimum downsampling.
+                                                    Without applying any extra option, the output DOM is identical to the input DOM.
+                                                    Set all ratios to 1 for maximum downsampling.
+                                                    By design, this reduces the input DOM to a minimal, syntactically correct output DOM which still carries atomic actionability features.
+                                                </p>
                                             </div>
                                         </div>
+                                        <button type="button" class="button button--dim button--s" data-ratios="0">Min</button>
+                                        <button type="button" class="button button--dim button--s" data-ratios="1">Max</button>
                                     </div>
                                 </section>
                                 <section class="card">
@@ -233,8 +219,8 @@
                                 </section>
                             </div>
                             <div class="tabs-header">
-                                <button type="button">Ratios</button>
-                                <button type="button">Constraints</button>
+                                <button type="button">By Ratios</button>
+                                <button type="button">By Constraints</button>
                             </div>
                         </section>
                         <section>
@@ -250,7 +236,9 @@
                                                     </p>
                                                 </div>
                                             </div>
-                                            <a href="https://aclanthology.org/W04-3252/" target="_blank">TextRank</a>
+                                            <a href="https://aclanthology.org/W04-3252/" target="_blank">
+                                                <code>textRank</code>
+                                            </a>
                                         </label>
                                     </td>
                                     <td>
@@ -268,7 +256,7 @@
                                                     </p>
                                                 </div>
                                             </div>
-                                            Prose
+                                            <code>prose</code>
                                         </label>
                                     </td>
                                     <td>
@@ -286,57 +274,11 @@
                                                     </p>
                                                 </div>
                                             </div>
-                                            Markdown
+                                            <code>markdown</code>
                                         </label>
                                     </td>
                                     <td>
                                         <input type="checkbox" name="downsampling-markdown">
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td>
-                                        <label for="downsampling-normalizers">
-                                            <div class="tooltip">
-                                                <div class="tooltip-content" popover="manual">
-                                                    <p>
-                                                        Whether to pre-process the input DOM by filtering irrelevant features and normalizing the input so the downsampling algorithm works on (more) idiomatic syntax.
-                                                    </p>
-                                                    <p>
-                                                        Default normalisation includes:
-                                                    </p>
-                                                    <ul>
-                                                        <li>
-                                                            Filtering: remove comments.
-                                                        </li>
-                                                        <li>
-                                                            Filtering: remove elements that are noise (e.g., <code>LINK</code> or <code>SCRIPT</code>).
-                                                        </li>
-                                                        <li>
-                                                            Filtering: remove empty elements (cascading up).
-                                                        </li>
-                                                        <li>
-                                                            Filtering: remove images that have neither a <code>src</code> nor an <code>alt</code> attribute (empty images).
-                                                        </li>
-                                                        <li>
-                                                            Filtering: remove data URL attribute values.
-                                                        </li>
-                                                        <li>
-                                                            Normalisation: convert <code>SVG</code> elements to <code>IMG</code> elements to obtain uniform image elements.
-                                                        </li>
-                                                        <li>
-                                                            Normalisation: convert icon-font elements (via <code>class</code> attribute like <code>"fa fa-arrow"</code>) to images to obtain uniform image elements.
-                                                        </li>
-                                                        <li>
-                                                            Normalisation: promote an expressive text-label attribute value (e.g., from <code>aria-label</code> or <code>title</code>) to text of empty elements.
-                                                        </li>
-                                                    </ul>
-                                                </div>
-                                            </div>
-                                            Normalisation
-                                        </label>
-                                    </td>
-                                    <td>
-                                        <input type="checkbox" name="downsampling-normalizers">
                                     </td>
                                 </tr>
                                 <tr>
@@ -352,7 +294,7 @@
                                                     </p>
                                                 </div>
                                             </div>
-                                            Unique IDs
+                                            <code>uniqueIDs</code>
                                         </label>
                                     </td>
                                     <td>
@@ -412,13 +354,6 @@
                                     📦 &hairsp;
                                     <b data-key="sizeRatio">x</b> %
                                 </span>
-                                <div class="tooltip">
-                                    <div class="tooltip-content" popover="manual">
-                                        <p>
-                                            Output DOM size percentage compared to input DOM size (per raw bytes).
-                                        </p>
-                                    </div>
-                                </div>
                                 <span class="nowrap">
                                     (
                                         <span class="text-primary"><span data-key="snapshotSize">y</span></span>
@@ -432,6 +367,7 @@
                                 <div class="tooltip">
                                     <div class="tooltip-content" popover="manual">
                                         <p>
+                                            Output DOM size percentage compared to input DOM size (per raw bytes).
                                             Estimated LLM input token count of the output DOM.
                                         </p>
                                     </div>

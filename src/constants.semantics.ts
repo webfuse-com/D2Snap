@@ -61,18 +61,6 @@ export const PREFORMATTED_TAG_NAMES: Set<string> = new Set([
 	"PRE"
 ]);
 
-export const NON_RENDERED_TAG_NAMES: Set<string> = new Set([
-	"SCRIPT",
-	"STYLE",
-	"NOSCRIPT",
-	"TEMPLATE"
-]);
-
-export const SVG_LABEL_TAG_NAMES: string[] = [
-	"title",
-	"desc"
-];
-
 // HTML widget + composite role attribute values that reasonably map to a native HTML tag name.
 export const ACTIONABLE_ROLE_ATTRIBUTE_VALUES: string[] = [
 	"button",

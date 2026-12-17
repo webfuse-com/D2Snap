@@ -24,14 +24,10 @@ function qualityRatioToDownsamplingRatio(quality) {
 }
 
 // ---------------------------------------------------------------------------
-// Deeply nested markup (wrapper soup) must not overflow the stack, nor take
-// quadratic time in the normalizers. Regression: the icon normalizer ran a subtree
-// text check for EVERY element (before a constant-time check), visiting O(depth²)
-// nodes. The normalizer cost is measured against the same snapshot without
-// normalizers (same traversal and merging, same JSDOM costs), so it holds on any
-// machine. Note: JSDOM's serializer (parse5) itself overflows at ~3000 levels.
+// Deeply nested markup (wrapper soup) must not overflow the stack.
+// Note: JSDOM's serializer (parse5) itself overflows at ~3000 levels.
 // ---------------------------------------------------------------------------
-await test("Deeply nested DOM (1000 levels) does not crash or take quadratic time", async () => {
+await test("Deeply nested DOM (1000 levels) does not crash", async () => {
     const depth = 1000;
     const html = "<div>".repeat(depth) + "<p>Deep-fried onion rings</p>" + "</div>".repeat(depth);
 
@@ -40,27 +36,6 @@ await test("Deeply nested DOM (1000 levels) does not crash or take quadratic tim
 
         assertIn("Deep-fried onion rings", snapshot.html, `Deeply nested content was lost at r=${r}`);
     }
-
-    // Fastest of three runs (filters garbage collection pauses)
-    const time = async options => {
-        const elapsedMs = [];
-        for(let i = 0; i < 3; i++) {
-            const start = Date.now();
-            await d2Snap(html, 0, 0, 0, options);
-            elapsedMs.push(Date.now() - start);
-        }
-
-        return Math.min(...elapsedMs);
-    };
-
-    const withoutNormalizersMs = await time({ normalizers: [] });
-    const withNormalizersMs = await time({});
-
-    assertLess(
-        withNormalizersMs,
-        1.5 * withoutNormalizersMs,
-        `Normalizers took ${withNormalizersMs}ms vs. ${withoutNormalizersMs}ms without (> 1.5x) — quadratic regression?`
-    );
 });
 
 // ---------------------------------------------------------------------------

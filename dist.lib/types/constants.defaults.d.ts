@@ -1,7 +1,6 @@
-import { type D2SnapOptions, type NodeNormalizerFn } from "./types.js";
+import { type D2SnapOptions } from "./types.js";
 import textRank from "./options.sentenceRankers/text-rank.js";
 export * as classifiers from "./options.classifiers.js";
-export * as normalizers from "./options.normalizers.js";
 export * as sentenceRankers from "./options.sentenceRankers.js";
 export declare const ATTRIBUTE_SCORES: Readonly<{
     "data-uid": 1;
@@ -77,22 +76,10 @@ export declare const ATTRIBUTE_SCORES: Readonly<{
     "*": 0;
 }>;
 export declare const CLASSIFIERS: Readonly<D2SnapOptions["classifiers"]>;
-export declare const NORMALIZERS: readonly NodeNormalizerFn[];
 export declare const SENTENCE_RANKER: typeof textRank;
 export declare const CLASSIFIER_SETTINGS: Readonly<{
     isActionableElement: Readonly<import("./options.classifiers.js").IsActionableElementSettings>;
     isTextElement: Readonly<import("./options.classifiers.js").IsTextElementSettings>;
-}>;
-export declare const NORMALIZER_SETTINGS: Readonly<{
-    filterAttributes: Readonly<import("./options.normalizers.js").FilterAttributesSettings>;
-    filterComments: Readonly<import("./options.normalizers.js").FilterCommentsSettings>;
-    filterDataUrls: Readonly<import("./options.normalizers.js").FilterDataUrlsSettings>;
-    filterNoiseElements: Readonly<import("./options.normalizers.js").FilterNoiseElementsSettings>;
-    filterEmptyImages: Readonly<import("./options.normalizers.js").FilterEmptyImagesSettings>;
-    normalizeIconClassesToImgs: Readonly<import("./options.normalizers.js").NormalizeIconClassesToImgsSettings>;
-    normalizeTextLabelAttributesToContent: Readonly<import("./options.normalizers.js").NormalizeTextLabelAttributesToContentSettings>;
-    normalizeSvgsToImgs: Readonly<import("./options.normalizers.js").NormalizeSvgsToImgsSettings>;
-    assignUniqueIds: Readonly<import("./options.normalizers.js").AssignUniqueIdsSettings>;
 }>;
 export declare const SENTENCE_RANKER_SETTINGS: Readonly<{
     textRank: Readonly<import("./types.js").TextRankSettings>;

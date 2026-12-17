@@ -1,17 +1,6 @@
-import { isInlineElement, isVoidElement } from "../util.html.js";
-import { type NormalizerContext } from "../types.js";
-import { forElements } from "./util.normalizers.js";
-import { CONFIG } from "../config.js";
+import { isInlineElement, isVoidElement } from "./util.html.js";
+import { CONFIG } from "./config.js";
 
-
-export interface AssignUniqueIdsSettings {
-	attributeName: string;
-}
-
-
-export const DEFAULT_SETTINGS: Readonly<AssignUniqueIdsSettings> = Object.freeze({
-	attributeName: CONFIG.uniqueAttributeName
-});
 
 // Per live document and attribute: next candidate ID (monotonic across snapshots).
 const NEXT_UNIQUE_IDS: WeakMap<Document, Map<string, number>> = new WeakMap();
@@ -59,26 +48,21 @@ function allocateUniqueID(liveDocument: Document, virtualDocument: Document, att
 
 
 // Unique ID per live element (stable across snapshots), mirrored to the virtual element.
-export default forElements<AssignUniqueIdsSettings>((
+export function assignUniqueID(
 	virtualElement: Element,
 	liveElement: Element,
-	context: NormalizerContext,
-	settings: Partial<AssignUniqueIdsSettings> = {}
-): void => {
-	const attributeName: string = settings.attributeName ?? DEFAULT_SETTINGS.attributeName;
-
-	// No live counterpart (inserted by a normalizer)
-	if(liveElement === virtualElement) return;
-
+	virtualDocument: Document,
+	attributeName: string = CONFIG.uniqueAttributeName
+): void {
 	if(isInlineElement(liveElement.tagName) && isVoidElement(liveElement.tagName)) return;
 
 	let uniqueID: string = resolveAttributeAsString(liveElement, attributeName);
 
 	if(!uniqueID) {
-		uniqueID = allocateUniqueID(liveElement.ownerDocument, context.document, attributeName);
+		uniqueID = allocateUniqueID(liveElement.ownerDocument, virtualDocument, attributeName);
 
 		liveElement.setAttribute(attributeName, uniqueID);
 	}
 
 	virtualElement.setAttribute(attributeName, uniqueID);
-});
+}

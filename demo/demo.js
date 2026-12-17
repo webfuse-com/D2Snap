@@ -75,7 +75,6 @@
 		rA: document.querySelector("input[name='downsampling-rA']"),
 		rT: document.querySelector("input[name='downsampling-rT']"),
 		markdown: document.querySelector("input[name='downsampling-markdown']"),
-		normalizers: document.querySelector("input[name='downsampling-normalizers']"),
 		prose: document.querySelector("input[name='downsampling-prose']"),
 		textRanker: document.querySelector("input[name='downsampling-text-ranker']"),
 		uniqueIDs: document.querySelector("input[name='downsampling-unique-ids']"),
@@ -201,9 +200,7 @@
 		const options = [
 			[ "markdown", downsamplingInputs.markdown.checked, true ],
 			[ "prose", downsamplingInputs.prose.checked, false ],
-			[ "filterEmptyElements", downsamplingInputs.normalizers.checked, true ],
 			[ "uniqueIDs", downsamplingInputs.uniqueIDs.checked, false ],
-			[ "normalizers", downsamplingInputs.normalizers.checked, true, "D2Snap.defaults.NORMALIZERS", "[]" ],
 			[ "sentenceRanker", downsamplingInputs.textRanker.checked, true, "D2Snap.defaults.SENTENCE_RANKER", "null" ]
 		]
 			.filter(([ , checked, isDefaultChecked ]) => checked !== isDefaultChecked)
@@ -295,13 +292,9 @@
 		const options = {
 			debug: true,
 			minify: false,	// Input is minified and formatted upon paste
-			filterEmptyElements: downsamplingInputs.normalizers.checked,
 			markdown: downsamplingInputs.markdown.checked,
 			prose: downsamplingInputs.prose.checked,
 			uniqueIDs: downsamplingInputs.uniqueIDs.checked,
-			normalizers: downsamplingInputs.normalizers.checked
-				? D2Snap.defaults.NORMALIZERS
-				: [],
 			sentenceRanker: downsamplingInputs.textRanker.checked
 				? D2Snap.defaults.SENTENCE_RANKER
 				: null
@@ -502,7 +495,6 @@
 				debug: true,
 				filterEmptyElements: false,
 				markdown: false,
-				normalizers: [],
 				sentenceRanker: null
 			}
 		);

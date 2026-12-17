@@ -1,6 +1,7 @@
-import { NodeType, NodeFilter } from "./enums.js";
-import { minifyDOM, resolveComposedChildNodes, resolveReplacingNodes, traverseDom } from "./util.dom.js";
+import { NodeFilter } from "./enums.js";
+import { minifyDOM, resolveComposedChildNodes, traverseDom } from "./util.dom.js";
 import { formatHTML, isVoidElement } from "./util.html.js";
+import { assignUniqueID } from "./unique-ids.js";
 function hasSlotChildNode(virtualNode) {
   return !!virtualNode.querySelector?.(":scope > slot");
 }
@@ -21,54 +22,20 @@ function composeAndMapChildNodes(virtualNode, liveNode, liveByVirtual, document,
     liveByVirtual.set(virtualChildNodes[i], liveChildNodes[i]);
   }
 }
-function resolveLiveNode(virtualNode, liveByVirtual, inheritedLiveByVirtual) {
-  const resolve = (node) => {
-    return liveByVirtual.get(node) ?? inheritedLiveByVirtual.get(node);
-  };
-  if (virtualNode.nodeType !== NodeType.ATTRIBUTE_NODE) return resolve(virtualNode) ?? virtualNode;
-  const virtualAttr = virtualNode;
-  const liveElement = virtualAttr.ownerElement ? resolve(virtualAttr.ownerElement) : void 0;
-  return liveElement?.getAttributeNodeNS(virtualAttr.namespaceURI, virtualAttr.localName) ?? virtualAttr;
-}
-function applyNormalizers(normalizers, virtualNode, liveNode, inheritedLiveByVirtual, context) {
-  for (const normalizer of normalizers) {
-    const parentNode = virtualNode.parentNode;
-    const previousSibling = virtualNode.previousSibling;
-    const nextSibling = virtualNode.nextSibling;
-    const ownerElement = virtualNode.ownerElement ?? null;
-    normalizer(virtualNode, liveNode, context);
-    const isAttached = virtualNode.nodeType === NodeType.ATTRIBUTE_NODE ? virtualNode.ownerElement === ownerElement : virtualNode.parentNode === parentNode;
-    if (isAttached) continue;
-    for (const replacingNode of resolveReplacingNodes(parentNode, previousSibling, nextSibling)) {
-      replacingNode.nodeType === liveNode.nodeType && inheritedLiveByVirtual.set(replacingNode, liveNode);
-    }
-    return;
-  }
-}
 function preProcessDOM(virtualDomRoot, liveDomRoot, document, options) {
-  const normalizers = options.normalizers;
-  const context = {
-    classifiers: options.classifiers,
-    document
-  };
+  if (!options.shadowDOM && !options.uniqueIDs) return;
   const liveByVirtual = /* @__PURE__ */ new Map();
-  const inheritedLiveByVirtual = /* @__PURE__ */ new Map();
   const virtualDomRootEquivalent = virtualDomRoot.tagName === liveDomRoot.tagName ? virtualDomRoot : virtualDomRoot.firstElementChild ?? virtualDomRoot;
   liveByVirtual.set(virtualDomRootEquivalent, liveDomRoot);
   virtualDomRootEquivalent === virtualDomRoot && composeAndMapChildNodes(virtualDomRoot, liveDomRoot, liveByVirtual, document, options.shadowDOM);
   traverseDom(
     virtualDomRoot,
-    NodeFilter.SHOW_ALL,
-    (node) => {
-      const pairedLiveNode = liveByVirtual.get(node);
-      pairedLiveNode && node.nodeType === NodeType.ELEMENT_NODE && composeAndMapChildNodes(node, pairedLiveNode, liveByVirtual, document, options.shadowDOM);
-      applyNormalizers(
-        normalizers,
-        node,
-        resolveLiveNode(node, liveByVirtual, inheritedLiveByVirtual),
-        inheritedLiveByVirtual,
-        context
-      );
+    NodeFilter.SHOW_ELEMENT,
+    (element) => {
+      const pairedLiveElement = liveByVirtual.get(element);
+      if (!pairedLiveElement) return;
+      composeAndMapChildNodes(element, pairedLiveElement, liveByVirtual, document, options.shadowDOM);
+      options.uniqueIDs && assignUniqueID(element, pairedLiveElement, document);
     }
   );
 }

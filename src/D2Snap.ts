@@ -5,10 +5,7 @@ import {
 	type D2SnapResult,
 	type DOM,
 	type ElementClassifierFn,
-	type NodeNormalizerFn,
 	type ElementWithDepth,
-	type NormalizeDOMOptions,
-	type NormalizeDOMResult,
 	type SentenceRankerFn,
 	type TextNode,
 	type D2SnapArgs,
@@ -23,7 +20,6 @@ import { deepMerge } from "./util.obj.js";
 import { getByteLength, getSizeRatio, transformWithRanking } from "./util.text.js";
 import { snapTextBlocks } from "./D2Snap.text.js";
 import * as defaults from "./constants.defaults.js";
-import { assignUniqueIds } from "./options.normalizers.js";
 
 
 // Markdown autolinks re-parse (see snapElementTextFormattingNode) into bogus
@@ -145,54 +141,23 @@ function createVirtualDOM(document: Document, rootElement: Element): {
 	return { inertDoc, virtualDOM, liveDOM };
 }
 
-// Unique IDs shortcut: last normalizer, unless explicitly placed (never mutates given lists).
-function resolveNormalizers(options: Pick<D2SnapOptions, "normalizers" | "uniqueIDs">): NodeNormalizerFn[] {
-	const normalizers: NodeNormalizerFn[] = [ ...options.normalizers ];
-
-	options.uniqueIDs
-		&& !normalizers.includes(assignUniqueIds)
-		&& normalizers.push(assignUniqueIds);
-
-	return normalizers;
-}
-
-// Normalizes a DOM without downsampling (pre-processing only). The live DOM is not
-// mutated, except by normalizers that explicitly write to it (unique IDs).
-export function normalizeDOM(
+// Pre-processes a DOM without downsampling (internal; e.g., once for multiple snapshots).
+// The live DOM is not mutated, except by unique IDs.
+export function preProcess(
 	dom: DOM,
-	options: DeepPartial<NormalizeDOMOptions> = {}
-): NormalizeDOMResult {
+	options: DeepPartial<Pick<D2SnapOptions, "shadowDOM" | "uniqueIDs">> = {}
+): Element {
 	const document = resolveDocument(dom);
 	if(!document) throw new ReferenceError("Could not resolve a valid document object from DOM");
 
-	const rootElement: Element = resolveRoot(dom);
-	const optionsWithDefaults: NormalizeDOMOptions = deepMerge<NormalizeDOMOptions, DeepPartial<NormalizeDOMOptions>>({
-		classifiers: defaults.CLASSIFIERS,
-		normalizers: defaults.NORMALIZERS,
-		shadowDOM: false,
-		uniqueIDs: false
-	}, options);
-
-	const { inertDoc, virtualDOM, liveDOM } = createVirtualDOM(document, rootElement);
+	const { inertDoc, virtualDOM, liveDOM } = createVirtualDOM(document, resolveRoot(dom));
 
 	preProcessDOM(virtualDOM, liveDOM, inertDoc, {
-		classifiers: optionsWithDefaults.classifiers,
-		normalizers: resolveNormalizers(optionsWithDefaults),
-		shadowDOM: optionsWithDefaults.shadowDOM
+		shadowDOM: options.shadowDOM ?? false,
+		uniqueIDs: options.uniqueIDs ?? false
 	});
 
-	return {
-		dom: virtualDOM,
-		get html() {
-			return virtualDOM.innerHTML;
-		},
-		get innerHTML() {
-			return virtualDOM.innerHTML;
-		},
-		get outerHTML() {
-			return virtualDOM.outerHTML;
-		}
-	};
+	return virtualDOM;
 }
 
 export function d2Snap(dom: DOM, rE: number, rA: number, rT: number, options?: DeepPartial<D2SnapOptions>): D2SnapResult;
@@ -218,7 +183,6 @@ export function d2Snap(dom: DOM, ...args: D2SnapArgs): D2SnapResult {
 		filterEmptyElements: true,
 		prose: false,
 		minify: true,
-		normalizers: defaults.NORMALIZERS,
 		shadowDOM: false,
 		sentenceRanker: defaults.SENTENCE_RANKER,
 		markdown: true,
@@ -378,9 +342,8 @@ export function d2Snap(dom: DOM, ...args: D2SnapArgs): D2SnapResult {
 	// Pre-proces
 	t0 = t();
 	preProcessDOM(virtualDOM, liveDOM, inertDoc, {
-		classifiers: optionsWithDefaults.classifiers,
-		normalizers: resolveNormalizers(optionsWithDefaults),
-		shadowDOM: optionsWithDefaults.shadowDOM
+		shadowDOM: optionsWithDefaults.shadowDOM,
+		uniqueIDs: optionsWithDefaults.uniqueIDs
 	});
 	timings.preProcessing = t() - t0;
 

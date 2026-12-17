@@ -38,8 +38,7 @@
   __export(api_exports, {
     adaptiveD2Snap: () => adaptiveD2Snap2,
     d2Snap: () => d2Snap2,
-    defaults: () => constants_defaults_exports,
-    normalizeDOM: () => normalizeDOM2
+    defaults: () => constants_defaults_exports
   });
 
   // src/constants.semantics.ts
@@ -101,16 +100,6 @@
   var PREFORMATTED_TAG_NAMES = /* @__PURE__ */ new Set([
     "PRE"
   ]);
-  var NON_RENDERED_TAG_NAMES = /* @__PURE__ */ new Set([
-    "SCRIPT",
-    "STYLE",
-    "NOSCRIPT",
-    "TEMPLATE"
-  ]);
-  var SVG_LABEL_TAG_NAMES = [
-    "title",
-    "desc"
-  ];
   var ACTIONABLE_ROLE_ATTRIBUTE_VALUES = [
     "button",
     "checkbox",
@@ -1507,6 +1496,41 @@
     attributeScoresFallbackKey: "*"
   };
 
+  // src/unique-ids.ts
+  var NEXT_UNIQUE_IDS = /* @__PURE__ */ new WeakMap();
+  var OCCUPIED_UNIQUE_IDS = /* @__PURE__ */ new WeakMap();
+  function resolveAttributeAsString(elementNode, attributeName) {
+    return (elementNode.getAttribute(attributeName) ?? "").trim();
+  }
+  function resolveMap(map, key) {
+    !map.has(key) && map.set(key, /* @__PURE__ */ new Map());
+    return map.get(key);
+  }
+  function allocateUniqueID(liveDocument, virtualDocument, attributeName) {
+    const occupiedUniqueIDsByAttribute = resolveMap(OCCUPIED_UNIQUE_IDS, virtualDocument);
+    if (!occupiedUniqueIDsByAttribute.has(attributeName)) {
+      occupiedUniqueIDsByAttribute.set(attributeName, new Set(
+        [...liveDocument.querySelectorAll(`[${attributeName}]`)].map((elementNode) => resolveAttributeAsString(elementNode, attributeName))
+      ));
+    }
+    const occupiedUniqueIDs = occupiedUniqueIDsByAttribute.get(attributeName);
+    const nextUniqueIDs = resolveMap(NEXT_UNIQUE_IDS, liveDocument);
+    let uniqueID = nextUniqueIDs.get(attributeName) ?? [...occupiedUniqueIDs].reduce((max, id) => Math.max(max, parseInt(id) || 0), -1) + 1;
+    while (occupiedUniqueIDs.has(uniqueID.toString())) uniqueID++;
+    occupiedUniqueIDs.add(uniqueID.toString());
+    nextUniqueIDs.set(attributeName, uniqueID + 1);
+    return uniqueID.toString();
+  }
+  function assignUniqueID(virtualElement, liveElement, virtualDocument, attributeName = CONFIG.uniqueAttributeName) {
+    if (isInlineElement(liveElement.tagName) && isVoidElement(liveElement.tagName)) return;
+    let uniqueID = resolveAttributeAsString(liveElement, attributeName);
+    if (!uniqueID) {
+      uniqueID = allocateUniqueID(liveElement.ownerDocument, virtualDocument, attributeName);
+      liveElement.setAttribute(attributeName, uniqueID);
+    }
+    virtualElement.setAttribute(attributeName, uniqueID);
+  }
+
   // src/processing.ts
   function hasSlotChildNode(virtualNode) {
     return !!virtualNode.querySelector?.(":scope > slot");
@@ -1528,54 +1552,20 @@
       liveByVirtual.set(virtualChildNodes[i], liveChildNodes[i]);
     }
   }
-  function resolveLiveNode(virtualNode, liveByVirtual, inheritedLiveByVirtual) {
-    const resolve = (node) => {
-      return liveByVirtual.get(node) ?? inheritedLiveByVirtual.get(node);
-    };
-    if (virtualNode.nodeType !== 2 /* ATTRIBUTE_NODE */) return resolve(virtualNode) ?? virtualNode;
-    const virtualAttr = virtualNode;
-    const liveElement = virtualAttr.ownerElement ? resolve(virtualAttr.ownerElement) : void 0;
-    return liveElement?.getAttributeNodeNS(virtualAttr.namespaceURI, virtualAttr.localName) ?? virtualAttr;
-  }
-  function applyNormalizers(normalizers, virtualNode, liveNode, inheritedLiveByVirtual, context) {
-    for (const normalizer of normalizers) {
-      const parentNode = virtualNode.parentNode;
-      const previousSibling = virtualNode.previousSibling;
-      const nextSibling = virtualNode.nextSibling;
-      const ownerElement = virtualNode.ownerElement ?? null;
-      normalizer(virtualNode, liveNode, context);
-      const isAttached = virtualNode.nodeType === 2 /* ATTRIBUTE_NODE */ ? virtualNode.ownerElement === ownerElement : virtualNode.parentNode === parentNode;
-      if (isAttached) continue;
-      for (const replacingNode of resolveReplacingNodes(parentNode, previousSibling, nextSibling)) {
-        replacingNode.nodeType === liveNode.nodeType && inheritedLiveByVirtual.set(replacingNode, liveNode);
-      }
-      return;
-    }
-  }
   function preProcessDOM(virtualDomRoot, liveDomRoot, document2, options) {
-    const normalizers = options.normalizers;
-    const context = {
-      classifiers: options.classifiers,
-      document: document2
-    };
+    if (!options.shadowDOM && !options.uniqueIDs) return;
     const liveByVirtual = /* @__PURE__ */ new Map();
-    const inheritedLiveByVirtual = /* @__PURE__ */ new Map();
     const virtualDomRootEquivalent = virtualDomRoot.tagName === liveDomRoot.tagName ? virtualDomRoot : virtualDomRoot.firstElementChild ?? virtualDomRoot;
     liveByVirtual.set(virtualDomRootEquivalent, liveDomRoot);
     virtualDomRootEquivalent === virtualDomRoot && composeAndMapChildNodes(virtualDomRoot, liveDomRoot, liveByVirtual, document2, options.shadowDOM);
     traverseDom(
       virtualDomRoot,
-      4294967295 /* SHOW_ALL */,
-      (node) => {
-        const pairedLiveNode = liveByVirtual.get(node);
-        pairedLiveNode && node.nodeType === 1 /* ELEMENT_NODE */ && composeAndMapChildNodes(node, pairedLiveNode, liveByVirtual, document2, options.shadowDOM);
-        applyNormalizers(
-          normalizers,
-          node,
-          resolveLiveNode(node, liveByVirtual, inheritedLiveByVirtual),
-          inheritedLiveByVirtual,
-          context
-        );
+      1 /* SHOW_ELEMENT */,
+      (element) => {
+        const pairedLiveElement = liveByVirtual.get(element);
+        if (!pairedLiveElement) return;
+        composeAndMapChildNodes(element, pairedLiveElement, liveByVirtual, document2, options.shadowDOM);
+        options.uniqueIDs && assignUniqueID(element, pairedLiveElement, document2);
       }
     );
   }
@@ -1800,12 +1790,9 @@
     ATTRIBUTE_SCORES: () => ATTRIBUTE_SCORES,
     CLASSIFIERS: () => CLASSIFIERS,
     CLASSIFIER_SETTINGS: () => CLASSIFIER_SETTINGS,
-    NORMALIZERS: () => NORMALIZERS,
-    NORMALIZER_SETTINGS: () => NORMALIZER_SETTINGS,
     SENTENCE_RANKER: () => SENTENCE_RANKER,
     SENTENCE_RANKER_SETTINGS: () => SENTENCE_RANKER_SETTINGS,
     classifiers: () => options_classifiers_exports,
-    normalizers: () => options_normalizers_exports,
     sentenceRankers: () => options_sentenceRankers_exports
   });
 
@@ -1904,482 +1891,9 @@
     return resolveTagNameSet(settings.tagNames ?? DEFAULT_SETTINGS2.tagNames).has(elementNode.tagName.toUpperCase());
   }
 
-  // src/options.normalizers.ts
-  var options_normalizers_exports = {};
-  __export(options_normalizers_exports, {
-    assignUniqueIds: () => assign_unique_ids_default,
-    filterAttributes: () => filter_attributes_default,
-    filterComments: () => filter_comments_default,
-    filterDataUrls: () => filter_data_urls_default,
-    filterEmptyImages: () => filter_empty_images_default,
-    filterNoiseElements: () => filter_noise_elements_default,
-    normalizeIconClassesToImgs: () => normalize_icon_classes_to_imgs_default,
-    normalizeSvgsToImgs: () => normalize_svgs_to_imgs_default,
-    normalizeTextLabelAttributesToContent: () => normalize_text_label_attributes_to_content_default
-  });
-
-  // src/options.normalizers/util.normalizers.ts
-  function forElements(normalizer) {
-    return (virtualNode, liveNode, context, settings) => {
-      if (virtualNode.nodeType !== 1 /* ELEMENT_NODE */) return;
-      normalizer(virtualNode, liveNode, context, settings);
-    };
-  }
-  function forAttributes(normalizer) {
-    return (virtualNode, liveNode, context, settings) => {
-      if (virtualNode.nodeType !== 2 /* ATTRIBUTE_NODE */) return;
-      normalizer(virtualNode, liveNode, context, settings);
-    };
-  }
-  function forComments(normalizer) {
-    return (virtualNode, liveNode, context, settings) => {
-      if (virtualNode.nodeType !== 8 /* COMMENT_NODE */) return;
-      normalizer(virtualNode, liveNode, context, settings);
-    };
-  }
-
-  // src/options.normalizers/filter-attributes.ts
-  var ATTRIBUTE_NAME_SETS_BY_LIST = /* @__PURE__ */ new WeakMap();
-  var ATTRIBUTE_NAME_SETS_BY_KEY = /* @__PURE__ */ new Map();
-  var DEFAULT_SETTINGS3 = Object.freeze({
-    attributeNames: Object.freeze([])
-  });
-  function normalizeCaseInsensitive(str) {
-    return str.toUpperCase();
-  }
-  function normalizeCaseInsensitiveArray(tagNames) {
-    return tagNames.map((tagName) => normalizeCaseInsensitive(tagName));
-  }
-  function resolveAttributeNameSet(attributeNames) {
-    let attributeNameSet = ATTRIBUTE_NAME_SETS_BY_LIST.get(attributeNames);
-    if (attributeNameSet) return attributeNameSet;
-    const normalizedAttributeNames = normalizeCaseInsensitiveArray(attributeNames);
-    const key = normalizedAttributeNames.join("\n");
-    attributeNameSet = ATTRIBUTE_NAME_SETS_BY_KEY.get(key) ?? new Set(normalizedAttributeNames);
-    ATTRIBUTE_NAME_SETS_BY_KEY.set(key, attributeNameSet);
-    ATTRIBUTE_NAME_SETS_BY_LIST.set(attributeNames, attributeNameSet);
-    return attributeNameSet;
-  }
-  var filter_attributes_default = forAttributes((virtualAttr, _liveAttr, _context, settings = {}) => {
-    const attributeNames = resolveAttributeNameSet(settings.attributeNames ?? DEFAULT_SETTINGS3.attributeNames);
-    if (attributeNames.has(normalizeCaseInsensitive(virtualAttr.name))) {
-      virtualAttr.ownerElement?.removeAttribute(virtualAttr.name);
-    }
-  });
-
-  // src/options.normalizers/filter-comments.ts
-  var DEFAULT_SETTINGS4 = Object.freeze({
-    keepPattern: null
-  });
-  var filter_comments_default = forComments((virtualComment, _liveComment, _context, settings = {}) => {
-    const keepPattern = settings.keepPattern ?? DEFAULT_SETTINGS4.keepPattern;
-    if (keepPattern) {
-      keepPattern.lastIndex = 0;
-      if (keepPattern.test(virtualComment.data)) return;
-    }
-    virtualComment.parentNode?.removeChild(virtualComment);
-  });
-
-  // src/options.normalizers/filter-data-urls.ts
-  var DEFAULT_SETTINGS5 = Object.freeze({
-    attributeNames: Object.freeze(["src"]),
-    valuePattern: /^data:/i
-  });
-  var filter_data_urls_default = forAttributes((virtualAttr, _liveAttr, _context, settings = {}) => {
-    const attributeNames = settings.attributeNames ?? DEFAULT_SETTINGS5.attributeNames;
-    const valuePattern = settings.valuePattern ?? DEFAULT_SETTINGS5.valuePattern;
-    if (!attributeNames.some((attributeName) => attributeName.toLowerCase() === virtualAttr.name.toLowerCase())) return;
-    valuePattern.lastIndex = 0;
-    if (!valuePattern.test(virtualAttr.value)) return;
-    virtualAttr.ownerElement?.removeAttribute(virtualAttr.name);
-  });
-
-  // src/options.normalizers/filter-noise-elements.ts
-  var DEFAULT_SETTINGS6 = Object.freeze({
-    tagNames: Object.freeze([
-      "CIRCLE",
-      "CLIPPATH",
-      "DEFS",
-      "ELLIPSE",
-      "FILTER",
-      "G",
-      "IMAGE",
-      "LINE",
-      "LINEARGRADIENT",
-      "LINK",
-      "MASK",
-      "META",
-      "NOSCRIPT",
-      "PATH",
-      "PATTERN",
-      "POLYGON",
-      "POLYLINE",
-      "RADIALGRADIENT",
-      "RECT",
-      "SCRIPT",
-      "STOP",
-      "STYLE",
-      "TEMPLATE",
-      "USE"
-    ])
-  });
-  var TAG_NAME_SETS_BY_LIST2 = /* @__PURE__ */ new WeakMap();
-  var TAG_NAME_SETS_BY_KEY2 = /* @__PURE__ */ new Map();
-  function normalizeCaseInsensitive2(str) {
-    return str.toUpperCase();
-  }
-  function normalizeCaseInsensitiveArray2(tagNames) {
-    return tagNames.map((tagName) => normalizeCaseInsensitive2(tagName));
-  }
-  function resolveTagNameSet2(tagNames) {
-    let tagNameSet = TAG_NAME_SETS_BY_LIST2.get(tagNames);
-    if (tagNameSet) return tagNameSet;
-    const normalizedTagNames = normalizeCaseInsensitiveArray2(tagNames);
-    const key = normalizedTagNames.join("\n");
-    tagNameSet = TAG_NAME_SETS_BY_KEY2.get(key) ?? new Set(normalizedTagNames);
-    TAG_NAME_SETS_BY_KEY2.set(key, tagNameSet);
-    TAG_NAME_SETS_BY_LIST2.set(tagNames, tagNameSet);
-    return tagNameSet;
-  }
-  var filter_noise_elements_default = forElements((virtualElement, _liveElement, _context, settings = {}) => {
-    const tagNames = resolveTagNameSet2(settings.tagNames ?? DEFAULT_SETTINGS6.tagNames);
-    if (tagNames.has(normalizeCaseInsensitive2(virtualElement.tagName))) {
-      virtualElement.remove();
-    }
-  });
-
-  // src/options.normalizers/filter-empty-images.ts
-  var DEFAULT_SETTINGS7 = Object.freeze({
-    labelAttributeNames: Object.freeze([
-      "aria-labelledby",
-      "aria-label",
-      "title"
-    ])
-  });
-  function normalizeCaseInsensitive3(str) {
-    return str.toUpperCase();
-  }
-  function elementHasTagName(elementNode, tagName) {
-    return normalizeCaseInsensitive3(elementNode.tagName) === normalizeCaseInsensitive3(tagName);
-  }
-  function resolveAttributeAsString(elementNode, attributeName) {
-    return (elementNode.getAttribute(attributeName) ?? "").trim();
-  }
-  function resolveIdReferenceText(elementNode, document2, id) {
-    const selector = `[id="${id.replace(/["\\]/g, "\\$&")}"]`;
-    const scopes = [elementNode.getRootNode(), document2];
-    for (const scope of scopes) {
-      for (const candidate of scope.querySelectorAll?.(selector) ?? []) {
-        const text = (candidate.textContent ?? "").trim();
-        if (text) return text;
-      }
-    }
-    return "";
-  }
-  function getElementLabelAttribute(elementNode, document2, labelAttributeNames) {
-    for (const labelAttributeName of labelAttributeNames) {
-      const labelAttributeValue = resolveAttributeAsString(elementNode, labelAttributeName.toLowerCase());
-      if (!labelAttributeValue) continue;
-      if (normalizeCaseInsensitive3(labelAttributeName) !== normalizeCaseInsensitive3("aria-labelledby")) {
-        return labelAttributeValue;
-      }
-      const referencedText = labelAttributeValue.split(/\s+/).map((id) => resolveIdReferenceText(elementNode, document2, id)).filter(Boolean).join(" ");
-      if (referencedText) return referencedText;
-    }
-    return null;
-  }
-  function resolveLabel(liveElement, document2, labelAttributeNames) {
-    return getElementLabelAttribute(liveElement, document2, labelAttributeNames);
-  }
-  var filter_empty_images_default = forElements((virtualElement, liveElement, context, settings = {}) => {
-    const document2 = context.document;
-    const labelAttributeNames = settings.labelAttributeNames ?? DEFAULT_SETTINGS7.labelAttributeNames;
-    if (elementHasTagName(virtualElement, "IMG") && !resolveLabel(liveElement, document2, labelAttributeNames)) {
-      if (!resolveAttributeAsString(virtualElement, "src") && !resolveAttributeAsString(virtualElement, "alt")) {
-        virtualElement.remove();
-      }
-    }
-  });
-
-  // src/options.normalizers/normalize-icon-classes-to-imgs.ts
-  var DEFAULT_SETTINGS8 = Object.freeze({
-    iconClassPrefixes: Object.freeze([]),
-    labelAttributeNames: Object.freeze([
-      "aria-labelledby",
-      "aria-label",
-      "title"
-    ])
-  });
-  var UNIVERSAL_ICONFONT_PREFIX_SUFFIX_DELIMITER = "-";
-  function normalizeCaseInsensitive4(str) {
-    return str.toUpperCase();
-  }
-  function elementHasTagName2(elementNode, tagName) {
-    return normalizeCaseInsensitive4(elementNode.tagName) === normalizeCaseInsensitive4(tagName);
-  }
-  function hasRenderedText(node) {
-    for (const child of node.childNodes) {
-      if (child.nodeType === 3 /* TEXT_NODE */) {
-        if ((child.nodeValue ?? "").trim()) return true;
-        continue;
-      }
-      if (child.nodeType !== 1 /* ELEMENT_NODE */) continue;
-      if (NON_RENDERED_TAG_NAMES.has(normalizeCaseInsensitive4(child.tagName))) continue;
-      if (hasRenderedText(child)) return true;
-    }
-    return false;
-  }
-  function elementHasNoTextContent(elementNode) {
-    return !hasRenderedText(elementNode) && ![...elementNode.getElementsByTagName("img")].some((image) => !!resolveAttributeAsString2(image, "alt"));
-  }
-  function resolveAttributeAsString2(elementNode, attributeName) {
-    return (elementNode.getAttribute(attributeName) ?? "").trim();
-  }
-  function resolveIdReferenceText2(elementNode, document2, id) {
-    const selector = `[id="${id.replace(/["\\]/g, "\\$&")}"]`;
-    const scopes = [elementNode.getRootNode(), document2];
-    for (const scope of scopes) {
-      for (const candidate of scope.querySelectorAll?.(selector) ?? []) {
-        const text = (candidate.textContent ?? "").trim();
-        if (text) return text;
-      }
-    }
-    return "";
-  }
-  function getElementLabelAttribute2(elementNode, document2, labelAttributeNames) {
-    for (const labelAttributeName of labelAttributeNames) {
-      const labelAttributeValue = resolveAttributeAsString2(elementNode, labelAttributeName.toLowerCase());
-      if (!labelAttributeValue) continue;
-      if (normalizeCaseInsensitive4(labelAttributeName) !== normalizeCaseInsensitive4("aria-labelledby")) {
-        return labelAttributeValue;
-      }
-      const referencedText = labelAttributeValue.split(/\s+/).map((id) => resolveIdReferenceText2(elementNode, document2, id)).filter(Boolean).join(" ");
-      if (referencedText) return referencedText;
-    }
-    return null;
-  }
-  function resolveLabel2(liveElement, document2, labelAttributeNames) {
-    return getElementLabelAttribute2(liveElement, document2, labelAttributeNames);
-  }
-  function createImage(document2, alt = "") {
-    const imgSubstituteElementNode = document2.createElement("img");
-    alt && imgSubstituteElementNode.setAttribute("alt", alt);
-    return imgSubstituteElementNode;
-  }
-  function replaceElementByImage(elementNode, document2, alt = "") {
-    const imgSubstituteElementNode = createImage(document2, alt);
-    elementNode.replaceWith(imgSubstituteElementNode);
-    return imgSubstituteElementNode;
-  }
-  var normalize_icon_classes_to_imgs_default = forElements((virtualElement, liveElement, context, settings = {}) => {
-    const document2 = context.document;
-    const labelAttributeNames = settings.labelAttributeNames ?? DEFAULT_SETTINGS8.labelAttributeNames;
-    const iconClassPrefixes = settings.iconClassPrefixes ?? DEFAULT_SETTINGS8.iconClassPrefixes;
-    if (elementHasTagName2(virtualElement, "SVG")) return;
-    if (virtualElement.children.length === 0 && elementHasNoTextContent(virtualElement)) {
-      let iconfontsInClass = null;
-      for (const className of [...virtualElement.classList].reverse()) {
-        const iconfontName = iconClassPrefixes.find((name) => {
-          return className.startsWith(`${name}${UNIVERSAL_ICONFONT_PREFIX_SUFFIX_DELIMITER}`);
-        });
-        if (!iconfontName) continue;
-        iconfontsInClass = className.slice(iconfontName.length + UNIVERSAL_ICONFONT_PREFIX_SUFFIX_DELIMITER.length);
-        break;
-      }
-      if (iconfontsInClass) {
-        const alt = resolveLabel2(liveElement, document2, labelAttributeNames) ?? iconfontsInClass;
-        if (!context.classifiers.actionableElement(liveElement)) {
-          replaceElementByImage(virtualElement, document2, alt);
-        } else {
-          virtualElement.prepend(createImage(document2, alt));
-        }
-      }
-    }
-  });
-
-  // src/options.normalizers/normalize-text-label-attributes-to-content.ts
-  var DEFAULT_SETTINGS9 = Object.freeze({
-    labelAttributeNames: Object.freeze([
-      "aria-labelledby",
-      "aria-label",
-      "title"
-    ])
-  });
-  function normalizeCaseInsensitive5(str) {
-    return str.toUpperCase();
-  }
-  function elementHasTagName3(elementNode, tagName) {
-    return normalizeCaseInsensitive5(elementNode.tagName) === normalizeCaseInsensitive5(tagName);
-  }
-  function hasRenderedText2(node) {
-    for (const child of node.childNodes) {
-      if (child.nodeType === 3 /* TEXT_NODE */) {
-        if ((child.nodeValue ?? "").trim()) return true;
-        continue;
-      }
-      if (child.nodeType !== 1 /* ELEMENT_NODE */) continue;
-      if (NON_RENDERED_TAG_NAMES.has(normalizeCaseInsensitive5(child.tagName))) continue;
-      if (hasRenderedText2(child)) return true;
-    }
-    return false;
-  }
-  function elementHasNoTextContent2(elementNode) {
-    return !hasRenderedText2(elementNode) && ![...elementNode.getElementsByTagName("img")].some((image) => !!resolveAttributeAsString3(image, "alt"));
-  }
-  function resolveAttributeAsString3(elementNode, attributeName) {
-    return (elementNode.getAttribute(attributeName) ?? "").trim();
-  }
-  function resolveIdReferenceText3(elementNode, document2, id) {
-    const selector = `[id="${id.replace(/["\\]/g, "\\$&")}"]`;
-    const scopes = [elementNode.getRootNode(), document2];
-    for (const scope of scopes) {
-      for (const candidate of scope.querySelectorAll?.(selector) ?? []) {
-        const text = (candidate.textContent ?? "").trim();
-        if (text) return text;
-      }
-    }
-    return "";
-  }
-  function getElementLabelAttribute3(elementNode, document2, labelAttributeNames) {
-    for (const labelAttributeName of labelAttributeNames) {
-      const labelAttributeValue = resolveAttributeAsString3(elementNode, labelAttributeName.toLowerCase());
-      if (!labelAttributeValue) continue;
-      if (normalizeCaseInsensitive5(labelAttributeName) !== normalizeCaseInsensitive5("aria-labelledby")) {
-        return labelAttributeValue;
-      }
-      const referencedText = labelAttributeValue.split(/\s+/).map((id) => resolveIdReferenceText3(elementNode, document2, id)).filter(Boolean).join(" ");
-      if (referencedText) return referencedText;
-    }
-    return null;
-  }
-  function resolveLabel3(liveElement, document2, labelAttributeNames) {
-    return getElementLabelAttribute3(liveElement, document2, labelAttributeNames);
-  }
-  var normalize_text_label_attributes_to_content_default = forElements((virtualElement, liveElement, context, settings = {}) => {
-    const document2 = context.document;
-    const labelAttributeNames = settings.labelAttributeNames ?? DEFAULT_SETTINGS9.labelAttributeNames;
-    if (!isRawTextElement(virtualElement.tagName)) {
-      const labelAttributeValue = resolveLabel3(liveElement, document2, labelAttributeNames);
-      if (labelAttributeValue) {
-        if (elementHasTagName3(virtualElement, "IMG")) {
-          const altAttributeValue = resolveAttributeAsString3(virtualElement, "alt");
-          !altAttributeValue && virtualElement.setAttribute("alt", labelAttributeValue);
-        } else if (!isVoidElement(virtualElement.tagName)) {
-          elementHasNoTextContent2(virtualElement) && virtualElement.prepend(labelAttributeValue);
-        }
-      }
-    }
-  });
-
-  // src/options.normalizers/normalize-svgs-to-imgs.ts
-  var DEFAULT_SETTINGS10 = Object.freeze({
-    labelAttributeNames: Object.freeze([
-      "aria-labelledby",
-      "aria-label",
-      "title"
-    ])
-  });
-  function normalizeCaseInsensitive6(str) {
-    return str.toUpperCase();
-  }
-  function elementHasTagName4(elementNode, tagName) {
-    return normalizeCaseInsensitive6(elementNode.tagName) === normalizeCaseInsensitive6(tagName);
-  }
-  function resolveAttributeAsString4(elementNode, attributeName) {
-    return (elementNode.getAttribute(attributeName) ?? "").trim();
-  }
-  function resolveIdReferenceText4(elementNode, document2, id) {
-    const selector = `[id="${id.replace(/["\\]/g, "\\$&")}"]`;
-    const scopes = [elementNode.getRootNode(), document2];
-    for (const scope of scopes) {
-      for (const candidate of scope.querySelectorAll?.(selector) ?? []) {
-        const text = (candidate.textContent ?? "").trim();
-        if (text) return text;
-      }
-    }
-    return "";
-  }
-  function getElementLabelAttribute4(elementNode, document2, labelAttributeNames) {
-    for (const labelAttributeName of labelAttributeNames) {
-      const labelAttributeValue = resolveAttributeAsString4(elementNode, labelAttributeName.toLowerCase());
-      if (!labelAttributeValue) continue;
-      if (normalizeCaseInsensitive6(labelAttributeName) !== normalizeCaseInsensitive6("aria-labelledby")) {
-        return labelAttributeValue;
-      }
-      const referencedText = labelAttributeValue.split(/\s+/).map((id) => resolveIdReferenceText4(elementNode, document2, id)).filter(Boolean).join(" ");
-      if (referencedText) return referencedText;
-    }
-    return null;
-  }
-  function resolveLabel4(liveElement, document2, labelAttributeNames) {
-    return getElementLabelAttribute4(liveElement, document2, labelAttributeNames);
-  }
-  function createImage2(document2, alt = "") {
-    const imgSubstituteElementNode = document2.createElement("img");
-    alt && imgSubstituteElementNode.setAttribute("alt", alt);
-    return imgSubstituteElementNode;
-  }
-  function replaceElementByImage2(elementNode, document2, alt = "") {
-    const imgSubstituteElementNode = createImage2(document2, alt);
-    elementNode.replaceWith(imgSubstituteElementNode);
-    return imgSubstituteElementNode;
-  }
-  var normalize_svgs_to_imgs_default = forElements((virtualElement, liveElement, context, settings = {}) => {
-    const document2 = context.document;
-    const labelAttributeNames = settings.labelAttributeNames ?? DEFAULT_SETTINGS10.labelAttributeNames;
-    if (!elementHasTagName4(virtualElement, "SVG")) return;
-    let labelValue = "";
-    for (const svgLabelTagName of SVG_LABEL_TAG_NAMES) {
-      labelValue = (virtualElement.querySelector(svgLabelTagName.toLowerCase())?.textContent ?? "").trim();
-      if (labelValue) break;
-    }
-    labelValue ||= resolveLabel4(liveElement, document2, labelAttributeNames) ?? "";
-    replaceElementByImage2(virtualElement, document2, labelValue);
-  });
-
-  // src/options.normalizers/assign-unique-ids.ts
-  var DEFAULT_SETTINGS11 = Object.freeze({
-    attributeName: CONFIG.uniqueAttributeName
-  });
-  var NEXT_UNIQUE_IDS = /* @__PURE__ */ new WeakMap();
-  var OCCUPIED_UNIQUE_IDS = /* @__PURE__ */ new WeakMap();
-  function resolveAttributeAsString5(elementNode, attributeName) {
-    return (elementNode.getAttribute(attributeName) ?? "").trim();
-  }
-  function resolveMap(map, key) {
-    !map.has(key) && map.set(key, /* @__PURE__ */ new Map());
-    return map.get(key);
-  }
-  function allocateUniqueID(liveDocument, virtualDocument, attributeName) {
-    const occupiedUniqueIDsByAttribute = resolveMap(OCCUPIED_UNIQUE_IDS, virtualDocument);
-    if (!occupiedUniqueIDsByAttribute.has(attributeName)) {
-      occupiedUniqueIDsByAttribute.set(attributeName, new Set(
-        [...liveDocument.querySelectorAll(`[${attributeName}]`)].map((elementNode) => resolveAttributeAsString5(elementNode, attributeName))
-      ));
-    }
-    const occupiedUniqueIDs = occupiedUniqueIDsByAttribute.get(attributeName);
-    const nextUniqueIDs = resolveMap(NEXT_UNIQUE_IDS, liveDocument);
-    let uniqueID = nextUniqueIDs.get(attributeName) ?? [...occupiedUniqueIDs].reduce((max, id) => Math.max(max, parseInt(id) || 0), -1) + 1;
-    while (occupiedUniqueIDs.has(uniqueID.toString())) uniqueID++;
-    occupiedUniqueIDs.add(uniqueID.toString());
-    nextUniqueIDs.set(attributeName, uniqueID + 1);
-    return uniqueID.toString();
-  }
-  var assign_unique_ids_default = forElements((virtualElement, liveElement, context, settings = {}) => {
-    const attributeName = settings.attributeName ?? DEFAULT_SETTINGS11.attributeName;
-    if (liveElement === virtualElement) return;
-    if (isInlineElement(liveElement.tagName) && isVoidElement(liveElement.tagName)) return;
-    let uniqueID = resolveAttributeAsString5(liveElement, attributeName);
-    if (!uniqueID) {
-      uniqueID = allocateUniqueID(liveElement.ownerDocument, context.document, attributeName);
-      liveElement.setAttribute(attributeName, uniqueID);
-    }
-    virtualElement.setAttribute(attributeName, uniqueID);
-  });
-
   // src/TextRank.ts
   var TOKEN_PATTERN_REGEX = /[\p{L}\p{N}]+/gu;
-  var DEFAULT_SETTINGS12 = Object.freeze({
+  var DEFAULT_SETTINGS3 = Object.freeze({
     damping: 0.75,
     maxIterations: 20,
     minSimilarity: 0.1,
@@ -2390,7 +1904,7 @@
   }
   function textRank(sentences, options = {}) {
     if (!sentences.length) return [];
-    const optionsWithDefaults = deepMerge({ ...DEFAULT_SETTINGS12 }, options);
+    const optionsWithDefaults = deepMerge({ ...DEFAULT_SETTINGS3 }, options);
     const sentenceCount = sentences.length;
     const termFrequencyPerSentence = initArray(sentenceCount);
     const sentenceVectorNorms = new Float64Array(sentenceCount);
@@ -2508,7 +2022,7 @@
   }
 
   // src/options.sentenceRankers/text-rank.ts
-  var DEFAULT_SETTINGS13 = DEFAULT_SETTINGS12;
+  var DEFAULT_SETTINGS4 = DEFAULT_SETTINGS3;
   function textRank2(sentences, settings = {}) {
     return rankSentences(sentences, settings);
   }
@@ -2607,34 +2121,13 @@
     actionableElement: is_actionable_element_default,
     textFormattingElement: is_text_element_default
   });
-  var NORMALIZERS = Object.freeze([
-    filter_comments_default,
-    filter_noise_elements_default,
-    filter_empty_images_default,
-    normalize_svgs_to_imgs_default,
-    normalize_icon_classes_to_imgs_default,
-    normalize_text_label_attributes_to_content_default,
-    filter_attributes_default,
-    filter_data_urls_default
-  ]);
   var SENTENCE_RANKER = textRank2;
   var CLASSIFIER_SETTINGS = Object.freeze({
     isActionableElement: DEFAULT_SETTINGS,
     isTextElement: DEFAULT_SETTINGS2
   });
-  var NORMALIZER_SETTINGS = Object.freeze({
-    filterAttributes: DEFAULT_SETTINGS3,
-    filterComments: DEFAULT_SETTINGS4,
-    filterDataUrls: DEFAULT_SETTINGS5,
-    filterNoiseElements: DEFAULT_SETTINGS6,
-    filterEmptyImages: DEFAULT_SETTINGS7,
-    normalizeIconClassesToImgs: DEFAULT_SETTINGS8,
-    normalizeTextLabelAttributesToContent: DEFAULT_SETTINGS9,
-    normalizeSvgsToImgs: DEFAULT_SETTINGS10,
-    assignUniqueIds: DEFAULT_SETTINGS11
-  });
   var SENTENCE_RANKER_SETTINGS = Object.freeze({
-    textRank: DEFAULT_SETTINGS13
+    textRank: DEFAULT_SETTINGS4
   });
 
   // src/D2Snap.ts
@@ -2708,39 +2201,15 @@
     const liveDOM = rootElement.localName.toLowerCase() === "html" ? rootElement.querySelector("body") ?? rootElement : rootElement;
     return { inertDoc, virtualDOM, liveDOM };
   }
-  function resolveNormalizers(options) {
-    const normalizers = [...options.normalizers];
-    options.uniqueIDs && !normalizers.includes(assign_unique_ids_default) && normalizers.push(assign_unique_ids_default);
-    return normalizers;
-  }
-  function normalizeDOM(dom, options = {}) {
+  function preProcess(dom, options = {}) {
     const document2 = resolveDocument(dom);
     if (!document2) throw new ReferenceError("Could not resolve a valid document object from DOM");
-    const rootElement = resolveRoot(dom);
-    const optionsWithDefaults = deepMerge({
-      classifiers: CLASSIFIERS,
-      normalizers: NORMALIZERS,
-      shadowDOM: false,
-      uniqueIDs: false
-    }, options);
-    const { inertDoc, virtualDOM, liveDOM } = createVirtualDOM(document2, rootElement);
+    const { inertDoc, virtualDOM, liveDOM } = createVirtualDOM(document2, resolveRoot(dom));
     preProcessDOM(virtualDOM, liveDOM, inertDoc, {
-      classifiers: optionsWithDefaults.classifiers,
-      normalizers: resolveNormalizers(optionsWithDefaults),
-      shadowDOM: optionsWithDefaults.shadowDOM
+      shadowDOM: options.shadowDOM ?? false,
+      uniqueIDs: options.uniqueIDs ?? false
     });
-    return {
-      dom: virtualDOM,
-      get html() {
-        return virtualDOM.innerHTML;
-      },
-      get innerHTML() {
-        return virtualDOM.innerHTML;
-      },
-      get outerHTML() {
-        return virtualDOM.outerHTML;
-      }
-    };
+    return virtualDOM;
   }
   function d2Snap(dom, ...args) {
     const { rE, rA, rT, options } = resolveD2SnapArgs(args);
@@ -2758,7 +2227,6 @@
       filterEmptyElements: true,
       prose: false,
       minify: true,
-      normalizers: NORMALIZERS,
       shadowDOM: false,
       sentenceRanker: SENTENCE_RANKER,
       markdown: true,
@@ -2850,9 +2318,8 @@
     timings.clone = t() - t0;
     t0 = t();
     preProcessDOM(virtualDOM, liveDOM, inertDoc, {
-      classifiers: optionsWithDefaults.classifiers,
-      normalizers: resolveNormalizers(optionsWithDefaults),
-      shadowDOM: optionsWithDefaults.shadowDOM
+      shadowDOM: optionsWithDefaults.shadowDOM,
+      uniqueIDs: optionsWithDefaults.uniqueIDs
     });
     timings.preProcessing = t() - t0;
     t0 = t();
@@ -3016,10 +2483,9 @@
   }
   function adaptiveD2Snap(dom, maxTokens = 2 ** 15, maxIterations = 5, options = {}) {
     const originalSize = getByteLength(serializeSnapshotRoot(resolveRoot(dom)));
-    const normalizedDOM = normalizeDOM(dom, options).dom;
+    const preProcessedDOM = preProcess(dom, options);
     const snapshotOptions = {
       ...options,
-      normalizers: [],
       shadowDOM: false,
       uniqueIDs: false
     };
@@ -3030,7 +2496,7 @@
     let withinTokenEstimate = -1;
     let isPlateau = false;
     const snap = (r) => {
-      const snapshot = d2Snap(normalizedDOM, r, r, r, snapshotOptions);
+      const snapshot = d2Snap(preProcessedDOM, r, r, r, snapshotOptions);
       const tokenEstimate = snapshot.meta.tokenEstimate;
       snapshotCount++;
       isPlateau = tokenEstimate === aboveTokenEstimate || tokenEstimate === withinTokenEstimate;
@@ -3087,9 +2553,6 @@
   // src/api.ts
   async function d2Snap2(domOrString, ...args) {
     return d2Snap(await ensureDOM(domOrString), ...args);
-  }
-  async function normalizeDOM2(domOrString, ...args) {
-    return normalizeDOM(await ensureDOM(domOrString), ...args);
   }
   async function adaptiveD2Snap2(domOrString, ...args) {
     return adaptiveD2Snap(await ensureDOM(domOrString), ...args);
